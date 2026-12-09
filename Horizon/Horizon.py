@@ -273,8 +273,8 @@ def configure_page(ws, landscape=True, fit_height=1):
     ws.page_setup.fitToHeight = fit_height
     ws.page_margins.left = 0.25
     ws.page_margins.right = 0.25
-    ws.page_margins.top = 0.25
-    ws.page_margins.bottom = 0.25
+    ws.page_margins.top = 0.15
+    ws.page_margins.bottom = 0.15
 
 
 def rich_text_props(color_hex, size_pt=9, bold=True, spc=0, font_name=None):
@@ -357,10 +357,10 @@ def add_nav_bar(ws, active_tab, custom_spans=None):
         tabs = [
             ("Daily Habit Tracker",  "[01] HABITS",    2,  3),
             ("Task Tracker",         "[02] TASKS",     4,  5),
-            ("Monthly Calendar",     "[03] CALENDAR",  6,  7),
-            ("Planner & Schedule",   "[04] PLANNER",   8,  9),
-            ("Sleep & Wellness Log", "[05] SLEEP LOG",10, 11),
-            ("Bills & Finance",      "[06] BILLS",    12, 13),
+            ("Planner & Schedule",   "[03] PLANNER",   6,  7),
+            ("Sleep & Wellness Log", "[04] SLEEP LOG", 8,  9),
+            ("Bills & Finance",      "[05] BILLS",    10, 11),
+            ("Monthly Calendar",     "[06] CALENDAR", 12, 13),
             ("Monthly Dashboard",    "[07] MONTHLY",  14, 14),
             ("Annual Dashboard",     "[08] ANNUAL",   15, 15),
         ]
@@ -426,17 +426,17 @@ def build_workbook(output_path="Horizon.xlsx"):
     ws_tasks = wb.create_sheet("Task Tracker")
     ws_tasks.sheet_properties.tabColor = PALETTE["elev_sub"]
 
-    ws_cal = wb.create_sheet("Monthly Calendar")
-    ws_cal.sheet_properties.tabColor = PALETTE["shoewax"]
-
     ws_planner = wb.create_sheet("Planner & Schedule")
-    ws_planner.sheet_properties.tabColor = PALETTE["elev_sub"]
+    ws_planner.sheet_properties.tabColor = PALETTE["shoewax"]
 
     ws_sleep = wb.create_sheet("Sleep & Wellness Log")
-    ws_sleep.sheet_properties.tabColor = PALETTE["shoewax"]
+    ws_sleep.sheet_properties.tabColor = PALETTE["elev_sub"]
 
     ws_bills = wb.create_sheet("Bills & Finance")
-    ws_bills.sheet_properties.tabColor = PALETTE["elev_sub"]
+    ws_bills.sheet_properties.tabColor = PALETTE["shoewax"]
+
+    ws_cal = wb.create_sheet("Monthly Calendar")
+    ws_cal.sheet_properties.tabColor = PALETTE["crimson"]
 
     ws_dash = wb.create_sheet("Monthly Dashboard")
     ws_dash.sheet_properties.tabColor = PALETTE["exub"]
@@ -476,12 +476,13 @@ def build_workbook(output_path="Horizon.xlsx"):
     for sheet in (ws_dash, ws_daily, ws_sleep, ws_tasks, ws_cal, ws_planner, ws_bills, ws_annual):
         sheet.views.sheetView[0].showZeros = True
         sheet.views.sheetView[0].showRuler = False
+        sheet.views.sheetView[0].zoomScale = 80
 
     ws_dash.print_area = "A1:Q45"
     ws_daily.print_area = "A1:AN39"
     ws_sleep.print_area = "A1:AE57"
     ws_tasks.print_area = "A1:P51"
-    ws_cal.print_area = "A1:Q31"
+    ws_cal.print_area = "A1:Q37"
     ws_planner.print_area = "A1:R34"
     ws_bills.print_area = "A1:R47"
     ws_annual.print_area = "A1:P37"
@@ -795,7 +796,7 @@ def build_telemetry_engine(ws):
     for idx, r in enumerate(range(13, 48)):
         done_expr = f"OR({is_checked(f'\'Task Tracker\'!B{r}')},'Task Tracker'!G{r}=\"Complete\",N('Task Tracker'!M{r})>=1)"
         open_cond = f'AND(\'Task Tracker\'!D{r}<>"",NOT({done_expr}))'
-        ws.cell(row=r, column=63, value=f'=IF({open_cond},\'Task Tracker\'!K{r},"")')
+        ws.cell(row=r, column=63, value=f'=IF(AND({open_cond},\'Task Tracker\'!K{r}<>""),\'Task Tracker\'!K{r},"")')
         due_expr = f'IF(\'Task Tracker\'!K{r}="",1000,100000-\'Task Tracker\'!K{r})'
         pri_expr = f'IF(\'Task Tracker\'!F{r}="Urgent",500,IF(\'Task Tracker\'!F{r}="High",200,IF(\'Task Tracker\'!F{r}="Medium",50,0)))'
         tie_val = round((50 - idx) * 0.0001, 4)
@@ -819,14 +820,14 @@ def build_telemetry_engine(ws):
     ws["BL10"] = "OpenBillDueDate"
     for r in range(11, 31):
         bill_open = f'AND(\'Bills & Finance\'!C{r}<>"",NOT({is_checked(f"\'Bills & Finance\'!M{r}")}))'
-        ws.cell(row=r, column=64, value=f'=IF({bill_open},\'Bills & Finance\'!B{r},"")')
+        ws.cell(row=r, column=64, value=f'=IF(AND({bill_open},\'Bills & Finance\'!B{r}<>""),\'Bills & Finance\'!B{r},"")')
 
-    # Indexed open events from [04] PLANNER (20 rows: 11..30)
+    # Indexed open events from [03] PLANNER (20 rows: 11..30)
     ws["BM10"] = "OpenEventDate"
     for r in range(11, 31):
         ws.cell(
             row=r, column=65,
-            value=f'=IF(AND(\'Planner & Schedule\'!C{r}<>"",NOT({is_checked(f"\'Planner & Schedule\'!I{r}")})),\'Planner & Schedule\'!B{r},"")',
+            value=f'=IF(AND(\'Planner & Schedule\'!C{r}<>"",\'Planner & Schedule\'!B{r}<>"",NOT({is_checked(f"\'Planner & Schedule\'!I{r}")})),\'Planner & Schedule\'!B{r},"")',
         )
 
 
@@ -838,17 +839,17 @@ def build_monthly_dashboard(ws):
     configure_page(ws, landscape=True, fit_height=1)
 
     for c in range(2, 17):
-        ws.column_dimensions[get_column_letter(c)].width = 14.8 if c == 12 else 11.8
+        ws.column_dimensions[get_column_letter(c)].width = 15.5 if c == 12 else 11.75
     ws.column_dimensions["A"].width = 2.5
     ws.column_dimensions["Q"].width = 2.5
 
     nav_spans_md = [
         ("Daily Habit Tracker",  "[01] HABITS",    2,  3),
         ("Task Tracker",         "[02] TASKS",     4,  5),
-        ("Monthly Calendar",     "[03] CALENDAR",  6,  7),
-        ("Planner & Schedule",   "[04] PLANNER",   8,  9),
-        ("Sleep & Wellness Log", "[05] SLEEP LOG",10, 11),
-        ("Bills & Finance",      "[06] BILLS",    12, 12),
+        ("Planner & Schedule",   "[03] PLANNER",   6,  7),
+        ("Sleep & Wellness Log", "[04] SLEEP LOG", 8,  9),
+        ("Bills & Finance",      "[05] BILLS",    10, 11),
+        ("Monthly Calendar",     "[06] CALENDAR", 12, 12),
         ("Monthly Dashboard",    "[07] MONTHLY",  13, 14),
         ("Annual Dashboard",     "[08] ANNUAL",   15, 16),
     ]
@@ -957,7 +958,7 @@ def build_monthly_dashboard(ws):
     bill_bar.add_data(Reference(ws.parent["Telemetry_Engine"], min_col=44, min_row=82, max_row=89), titles_from_data=True)
     bill_bar.set_categories(Reference(ws.parent["Telemetry_Engine"], min_col=43, min_row=83, max_row=89))
     bill_bar.x_axis.scaling.orientation = "maxMin"
-    bill_bar.y_axis.scaling.min = 0; bill_bar.y_axis.number_format = "#,##0"
+    bill_bar.y_axis.scaling.min = 0; bill_bar.y_axis.number_format = "#,##0.##"
     style_chart_mono(bill_bar, "BILLS BY CATEGORY  //  [05] LIVE", PALETTE["cloud"], show_legend=False)
     if bill_bar.series:
         pts = []
@@ -1010,7 +1011,7 @@ def build_monthly_dashboard(ws):
         owner_bar.series[0].dPt = pts
     anchor_chart(ws, owner_bar, 12, 15, 16, 25)
 
-    ws.merge_cells("L27:P27"); ws["L27"] = "[ WELLNESS & PLANNER  //  04, 05, 06 ]"
+    ws.merge_cells("L27:P27"); ws["L27"] = "[ WELLNESS & PLANNER  //  03, 04, 05 ]"
     style_range(ws, "L27:P27", bg=PALETTE["elev_sub"], fg=PALETTE["cloud"], sz=8, bold=True, align=Alignment(horizontal="center", vertical="center"), border=hdr_accent, font_name=HUD_FONT)
 
     wp_snap = [
@@ -1101,10 +1102,10 @@ def build_daily_tracker(ws):
     nav_spans = [
         ("Daily Habit Tracker",  "[01] HABITS",    2,  6),
         ("Task Tracker",         "[02] TASKS",     7, 11),
-        ("Monthly Calendar",     "[03] CALENDAR", 12, 16),
-        ("Planner & Schedule",   "[04] PLANNER",  17, 21),
-        ("Sleep & Wellness Log", "[05] SLEEP LOG",22, 26),
-        ("Bills & Finance",      "[06] BILLS",    27, 30),
+        ("Planner & Schedule",   "[03] PLANNER",  12, 16),
+        ("Sleep & Wellness Log", "[04] SLEEP LOG",17, 21),
+        ("Bills & Finance",      "[05] BILLS",    22, 25),
+        ("Monthly Calendar",     "[06] CALENDAR", 26, 30),
         ("Monthly Dashboard",    "[07] MONTHLY",  31, 35),
         ("Annual Dashboard",     "[08] ANNUAL",   36, 39),
     ]
@@ -1226,7 +1227,7 @@ def build_daily_tracker(ws):
         ("[ DAYS 8–14 ]",  13, 19, PALETTE["elev_sub"], PALETTE["cloud"], PALETTE["exub"],    PALETTE["cloud"]),
         ("[ DAYS 15–21 ]", 20, 26, PALETTE["elev_sub"], PALETTE["cloud"], PALETTE["orange"],  PALETTE["chaos"]),
         ("[ DAYS 22–28 ]", 27, 33, PALETTE["elev_sub"], PALETTE["cloud"], PALETTE["yellow"],  PALETTE["chaos"]),
-        ("29–31",          34, 36, PALETTE["elev_sub"], PALETTE["cloud"], PALETTE["exub"],    PALETTE["cloud"]),
+        ("[ 29–31 ]",      34, 36, PALETTE["elev_sub"], PALETTE["cloud"], PALETTE["exub"],    PALETTE["cloud"]),
     ]
     for w_lbl, c1, c2, h_bg, h_fg, wk_col, _ in week_defs:
         ws.merge_cells(start_row=13, start_column=c1, end_row=13, end_column=c2)
@@ -1432,10 +1433,10 @@ def build_sleep_log(ws):
     nav_spans = [
         ("Daily Habit Tracker",  "[01] HABITS",    2,  4),
         ("Task Tracker",         "[02] TASKS",     5,  8),
-        ("Monthly Calendar",     "[03] CALENDAR",  9, 12),
-        ("Planner & Schedule",   "[04] PLANNER",  13, 16),
-        ("Sleep & Wellness Log", "[05] SLEEP LOG",17, 20),
-        ("Bills & Finance",      "[06] BILLS",    21, 24),
+        ("Planner & Schedule",   "[03] PLANNER",   9, 12),
+        ("Sleep & Wellness Log", "[04] SLEEP LOG",13, 16),
+        ("Bills & Finance",      "[05] BILLS",    17, 20),
+        ("Monthly Calendar",     "[06] CALENDAR", 21, 24),
         ("Monthly Dashboard",    "[07] MONTHLY",  25, 28),
         ("Annual Dashboard",     "[08] ANNUAL",   29, 30),
     ]
@@ -1499,7 +1500,7 @@ def build_sleep_log(ws):
 
     for d in range(1, 32):
         r = 10 + d
-        ws.row_dimensions[r].height = 17.5
+        ws.row_dimensions[r].height = 16.0
         row_bg = PALETTE["shoewax"] if d % 2 == 1 else PALETTE["input_bg"]
         bot_c = PALETTE["thunder"] if d == 31 else PALETTE["hairline"]
 
@@ -1573,7 +1574,7 @@ def build_sleep_log(ws):
     style_range(ws, "F43:AD43", bg=PALETTE["shoewax"], fg=PALETTE["dust"], sz=8, bold=True, align=Alignment(horizontal="left", vertical="center", indent=1), border=box_border(PALETTE["thunder"]), font_name=HUD_FONT)
 
     for r in range(45, 56):
-        ws.row_dimensions[r].height = 17
+        ws.row_dimensions[r].height = 15.5
 
     sleep_wave = AreaChart()
     sleep_wave.add_data(Reference(ws, min_col=30, min_row=11, max_row=41), titles_from_data=False)
@@ -1591,6 +1592,7 @@ def build_sleep_log(ws):
     anchor_chart(ws, sleep_wave, 2, 45, 30, 55)
 
     add_footer_guide(ws, 56, 2, 30)
+    ws.row_dimensions[57].height = 8
 
 
 # ------------------------------------------------------------------------------
@@ -1610,10 +1612,10 @@ def build_task_tracker(ws):
     nav_spans = [
         ("Daily Habit Tracker",  "[01] HABITS",    2,  3),
         ("Task Tracker",         "[02] TASKS",     4,  4),
-        ("Monthly Calendar",     "[03] CALENDAR",  5,  5),
-        ("Planner & Schedule",   "[04] PLANNER",   6,  7),
-        ("Sleep & Wellness Log", "[05] SLEEP LOG", 8,  9),
-        ("Bills & Finance",      "[06] BILLS",    10, 11),
+        ("Planner & Schedule",   "[03] PLANNER",   5,  5),
+        ("Sleep & Wellness Log", "[04] SLEEP LOG", 6,  7),
+        ("Bills & Finance",      "[05] BILLS",     8,  9),
+        ("Monthly Calendar",     "[06] CALENDAR", 10, 11),
         ("Monthly Dashboard",    "[07] MONTHLY",  12, 13),
         ("Annual Dashboard",     "[08] ANNUAL",   14, 15),
     ]
@@ -1741,7 +1743,7 @@ def build_task_tracker(ws):
     # 35 Task Rows (Rows 13..47)
     for i in range(35):
         r = 13 + i
-        ws.row_dimensions[r].height = 18.5
+        ws.row_dimensions[r].height = 17.5
         row_bg = PALETTE["shoewax"] if i % 2 == 0 else PALETTE["zebra_bg"]
         inp_bg = PALETTE["input_bg"] if i % 2 == 0 else PALETTE["zebra_bg"]
         bot_c = PALETTE["thunder"] if i == 34 else PALETTE["hairline"]
@@ -1794,7 +1796,7 @@ def build_task_tracker(ws):
     )
     add_tip(ws, "C13:C47", "Task ID", "Auto-numbered task ID (kept unlocked so row sorting works smoothly).")
     add_tip(ws, "D13:D47", "Task Name", "Type your task here — charts, calendar, focus queue & progress bar activate automatically.")
-    add_tip(ws, "J13:K47", "Start / Due Date", "Type date (e.g. 2026-12-10) or press Ctrl+; for Today. Due tasks sync to [03] CALENDAR.")
+    add_tip(ws, "J13:K47", "Start / Due Date", "Type date (e.g. 2026-12-10) or press Ctrl+; for Today. Due tasks sync to [06] CALENDAR.")
     add_tip(ws, "L13:L47", "Auto Days Left", "Updates automatically vs Today (<0d Overdue red, 0–2d Urgent yellow, DONE finished).")
     add_tip(ws, "N13:N47", "Auto LED Progress Bar", "Updates automatically from PROG % or DONE [✓]. Do not type here.")
     add_tip(ws, "O13:O47", "Completion Date", "Optional: press Ctrl+; to stamp the date you finished this task.")
@@ -1858,18 +1860,19 @@ def build_task_tracker(ws):
     ws.merge_cells("B49:F49")
     ws["B49"] = '="ON-TIME RATE: "&IF(Telemetry_Engine!AR69=0,"—",TEXT(Telemetry_Engine!AR68,"0%"))&"   •   AVG TURNAROUND: "&IF(COUNT(Telemetry_Engine!BW13:BW47)=0,"—",TEXT(Telemetry_Engine!AR67,"0.0")&" days")'
     ws.merge_cells("G49:O49")
-    ws["G49"] = '="OWNER SPLIT  //  ME: "&Telemetry_Engine!AR60&"   •   TEAM: "&Telemetry_Engine!AR61&"   •   WORK: "&Telemetry_Engine!AR62&"   •   HOME: "&Telemetry_Engine!AR63&"   •   OTHER: "&Telemetry_Engine!AR64'
+    ws["G49"] = '="OWNER SPLIT  //  ME: "&Telemetry_Engine!AR60&"   •   TEAM: "&Telemetry_Engine!AR61&"   •   WORK: "&Telemetry_Engine!AR62&"   •   HOME: "&Telemetry_Engine!AR63&"   •   OTHER: "&Telemetry_Engine!AR64&"  "'
     style_range(ws, "B49:F49", bg=PALETTE["elev_sub"], fg=PALETTE["yellow"], sz=7.5, bold=True, align=Alignment(horizontal="left", vertical="center", indent=1), border=row_border(left_c=PALETTE["thunder"], bot_c=PALETTE["thunder"]), font_name=HUD_FONT)
     style_range(ws, "G49:O49", bg=PALETTE["elev_sub"], fg=PALETTE["dust"], sz=7.5, bold=True, align=Alignment(horizontal="right", vertical="center"), border=row_border(right_c=PALETTE["thunder"], bot_c=PALETTE["thunder"]), font_name=HUD_FONT)
 
     add_footer_guide(ws, 50, 2, 15, "[GUIDE]  CLICK ROW 12 ARROWS TO FILTER/SORT   •   CHECK [✓] OR PICK COMPLETE TO FINISH   •   START/DONE DATES TRACK TURNAROUND   •   TODAY = Ctrl+;")
+    ws.row_dimensions[51].height = 8
 
 
 # ------------------------------------------------------------------------------
 # 5. MONTHLY CALENDAR (DEDICATED FULL-PAGE AUTO CALENDAR)
 # ------------------------------------------------------------------------------
 def build_monthly_calendar(ws):
-    paint_canvas(ws, 31, 17)
+    paint_canvas(ws, 37, 17)
     configure_page(ws, landscape=True, fit_height=1)
 
     ws.column_dimensions["A"].width = 2.5
@@ -1881,10 +1884,10 @@ def build_monthly_calendar(ws):
     nav_spans = [
         ("Daily Habit Tracker",  "[01] HABITS",    2,  3),
         ("Task Tracker",         "[02] TASKS",     4,  5),
-        ("Monthly Calendar",     "[03] CALENDAR",  6,  7),
-        ("Planner & Schedule",   "[04] PLANNER",   8,  9),
-        ("Sleep & Wellness Log", "[05] SLEEP LOG",10, 11),
-        ("Bills & Finance",      "[06] BILLS",    12, 12),
+        ("Planner & Schedule",   "[03] PLANNER",   6,  7),
+        ("Sleep & Wellness Log", "[04] SLEEP LOG", 8,  9),
+        ("Bills & Finance",      "[05] BILLS",    10, 10),
+        ("Monthly Calendar",     "[06] CALENDAR", 11, 12),
         ("Monthly Dashboard",    "[07] MONTHLY",  13, 14),
         ("Annual Dashboard",     "[08] ANNUAL",   15, 16),
     ]
@@ -1894,16 +1897,16 @@ def build_monthly_calendar(ws):
     ws.row_dimensions[4].height = 24
     make_card_box(ws, 4, 2, 4, 16, bg=PALETTE["shoewax"], border_color=PALETTE["thunder"])
     ws.merge_cells("B4:L4")
-    ws["B4"] = "HORIZON  //  MONTHLY CALENDAR  •  AUTO-SYNCED TO TASKS [02], EVENTS [04] & BILLS [06]"
+    ws["B4"] = "HORIZON  //  MONTHLY CALENDAR  •  AUTO-SYNCED TO TASKS [02], EVENTS [03] & BILLS [05]"
     style_range(ws, "B4:L4", bg=PALETTE["shoewax"], fg=PALETTE["cloud"], sz=10.5, bold=True, align=Alignment(horizontal="left", vertical="center", indent=1), font_name=HUD_FONT)
     ws.merge_cells("M4:P4")
     ws["M4"] = '="ACTIVE: "&UPPER(\'Daily Habit Tracker\'!O4)&" "&\'Daily Habit Tracker\'!R4'
     style_range(ws, "M4:P4", bg=PALETTE["elev_sub"], fg=PALETTE["orange"], sz=8.5, bold=True, align=Alignment(horizontal="center", vertical="center"), border=box_border(PALETTE["thunder"]), font_name=HUD_FONT)
 
     # Top Live Summary Strip (Rows 6..7)
-    ws.row_dimensions[5].height = 6
+    ws.row_dimensions[5].height = 4
     ws.row_dimensions[6].height = 16
-    ws.row_dimensions[7].height = 21
+    ws.row_dimensions[7].height = 20
     m_start_expr = "DATE(YEAR('Daily Habit Tracker'!$W$4),MONTH('Daily Habit Tracker'!$W$4),1)"
     m_end_expr = "EOMONTH('Daily Habit Tracker'!$W$4,0)"
     t_over_expr = 'COUNTIFS(Telemetry_Engine!$BK$13:$BK$47,">0",Telemetry_Engine!$BK$13:$BK$47,"<"&Telemetry_Engine!$B$10)'
@@ -1929,9 +1932,9 @@ def build_monthly_calendar(ws):
     )
 
     # Calendar Grid Header (Rows 9..10)
-    ws.row_dimensions[8].height = 7
-    ws.row_dimensions[9].height = 20
-    ws.row_dimensions[10].height = 19
+    ws.row_dimensions[8].height = 5
+    ws.row_dimensions[9].height = 18
+    ws.row_dimensions[10].height = 17
     sec_hdr_bdr = Border(left=side(PALETTE["thunder"]), right=side(PALETTE["thunder"]), top=side(PALETTE["exub"], "medium"), bottom=side(PALETTE["thunder"]))
 
     ws.merge_cells("B9:P9")
@@ -1950,16 +1953,18 @@ def build_monthly_calendar(ws):
 
     cal_start_expr = f"({m_start_expr}-(WEEKDAY({m_start_expr},1)-1))"
     for wk in range(6):
-        r_date = 11 + wk * 3
+        r_date = 11 + wk * 4
         r_l1 = r_date + 1
         r_l2 = r_date + 2
-        ws.row_dimensions[r_date].height = 16.0
-        ws.row_dimensions[r_l1].height = 18.5
-        ws.row_dimensions[r_l2].height = 18.5
+        r_l3 = r_date + 3
+        ws.row_dimensions[r_date].height = 20.0
+        ws.row_dimensions[r_l1].height = 34.0
+        ws.row_dimensions[r_l2].height = 34.0
+        ws.row_dimensions[r_l3].height = 34.0
 
-        ws.merge_cells(f"B{r_date}:B{r_l2}")
+        ws.merge_cells(f"B{r_date}:B{r_l3}")
         ws[f"B{r_date}"] = f"W{wk+1}"
-        style_range(ws, f"B{r_date}:B{r_l2}", bg=PALETTE["shoewax"], fg=PALETTE["spanish"], sz=8.5, bold=True, align=Alignment(horizontal="center", vertical="center"), border=box_border(PALETTE["thunder"]), font_name=HUD_FONT)
+        style_range(ws, f"B{r_date}:B{r_l3}", bg=PALETTE["shoewax"], fg=PALETTE["spanish"], sz=8.5, bold=True, align=Alignment(horizontal="center", vertical="center"), border=box_border(PALETTE["thunder"]), font_name=HUD_FONT)
 
         for dow in range(7):
             c1 = 3 + dow * 2
@@ -1981,57 +1986,66 @@ def build_monthly_calendar(ws):
             ws.merge_cells(f"{l1}{r_l1}:{l2}{r_l1}")
             ws[f"{l1}{r_l1}"] = (
                 f"=IF(MONTH({d_ref})<>MONTH('Daily Habit Tracker'!$W$4),\"\","
-                f"IFERROR(\"▸ \"&INDEX('Task Tracker'!$D$13:$D$47,MATCH({d_ref},Telemetry_Engine!$BK$13:$BK$47,0)),"
-                f"IFERROR(\"• \"&INDEX('Planner & Schedule'!$C$11:$C$30,MATCH({d_ref},Telemetry_Engine!$BM$11:$BM$30,0)),\"\")))"
+                f"IFERROR(\"▸ \"&INDEX('Task Tracker'!$D$13:$D$47,MATCH({d_ref},Telemetry_Engine!$BK$13:$BK$47,0)),\"\"))"
             )
             ws.merge_cells(f"{l1}{r_l2}:{l2}{r_l2}")
             ws[f"{l1}{r_l2}"] = (
                 f"=IF(MONTH({d_ref})<>MONTH('Daily Habit Tracker'!$W$4),\"\","
-                f"IFERROR(\"$ \"&INDEX('Bills & Finance'!$C$11:$C$30,MATCH({d_ref},Telemetry_Engine!$BL$11:$BL$30,0)),"
-                f"IF(AND({t_cnt}>0,{e_cnt}>0),IFERROR(\"• \"&INDEX('Planner & Schedule'!$C$11:$C$30,MATCH({d_ref},Telemetry_Engine!$BM$11:$BM$30,0)),\"\"),\"\")))"
+                f"IFERROR(\"• \"&INDEX('Planner & Schedule'!$C$11:$C$30,MATCH({d_ref},Telemetry_Engine!$BM$11:$BM$30,0)),\"\"))"
+            )
+            ws.merge_cells(f"{l1}{r_l3}:{l2}{r_l3}")
+            ws[f"{l1}{r_l3}"] = (
+                f"=IF(MONTH({d_ref})<>MONTH('Daily Habit Tracker'!$W$4),\"\","
+                f"IFERROR(\"$ \"&INDEX('Bills & Finance'!$C$11:$C$30,MATCH({d_ref},Telemetry_Engine!$BL$11:$BL$30,0)),\"\"))"
             )
 
             hdr_bg = PALETTE["shoewax"] if dow in (0, 6) else PALETTE["input_bg"]
             style_range(
                 ws, f"{l1}{r_date}:{l1}{r_date}", bg=hdr_bg, fg=PALETTE["orange"], sz=7.5, bold=True,
                 align=Alignment(horizontal="left", vertical="center", indent=1),
-                border=Border(left=side(PALETTE["thunder"]), top=side(PALETTE["thunder"])),
+                border=Border(left=side(PALETTE["thunder"]), top=side(PALETTE["thunder"]), bottom=side(PALETTE["hairline"])),
                 font_name=HUD_FONT,
             )
             style_range(
-                ws, f"{d_ref}:{d_ref}", bg=hdr_bg, fg=PALETTE["cloud"], sz=8.5, bold=True,
+                ws, f"{d_ref}:{d_ref}", bg=hdr_bg, fg=PALETTE["cloud"], sz=9, bold=True,
                 align=Alignment(horizontal="right", vertical="center"),
-                border=Border(right=side(PALETTE["thunder"]), top=side(PALETTE["thunder"])),
+                border=Border(right=side(PALETTE["thunder"]), top=side(PALETTE["thunder"]), bottom=side(PALETTE["hairline"])),
                 num_fmt="d", font_name=HUD_FONT,
             )
             style_range(
                 ws, f"{l1}{r_l1}:{l2}{r_l1}", bg=PALETTE["chaos"], fg=PALETTE["yellow"], sz=8, bold=False,
-                align=Alignment(horizontal="left", vertical="center", indent=1),
+                align=Alignment(horizontal="left", vertical="center", indent=1, wrap_text=True),
                 border=Border(left=side(PALETTE["thunder"]), right=side(PALETTE["thunder"])),
             )
             style_range(
-                ws, f"{l1}{r_l2}:{l2}{r_l2}", bg=PALETTE["chaos"], fg=PALETTE["orange"], sz=8, bold=False,
-                align=Alignment(horizontal="left", vertical="center", indent=1),
+                ws, f"{l1}{r_l2}:{l2}{r_l2}", bg=PALETTE["chaos"], fg=PALETTE["dust"], sz=8, bold=False,
+                align=Alignment(horizontal="left", vertical="center", indent=1, wrap_text=True),
+                border=Border(left=side(PALETTE["thunder"]), right=side(PALETTE["thunder"])),
+            )
+            style_range(
+                ws, f"{l1}{r_l3}:{l2}{r_l3}", bg=PALETTE["chaos"], fg=PALETTE["orange"], sz=8, bold=False,
+                align=Alignment(horizontal="left", vertical="center", indent=1, wrap_text=True),
                 border=Border(left=side(PALETTE["thunder"]), right=side(PALETTE["thunder"]), bottom=side(PALETTE["thunder"])),
             )
 
-            d_abs = f"${l2}{r_date}"
+            d_abs = f"${l2}${r_date}"
             ws.conditional_formatting.add(
-                f"{l1}{r_date}:{l2}{r_l2}",
+                f"{l1}{r_date}:{l2}{r_l3}",
                 FormulaRule(formula=[f"MONTH({d_abs})<>MONTH('Daily Habit Tracker'!$W$4)"], stopIfTrue=True, fill=fill(PALETTE["dim_bg"]), font=font(8, PALETTE["thunder"], family=HUD_FONT)),
             )
             ws.conditional_formatting.add(
                 f"{d_ref}:{d_ref}",
-                FormulaRule(formula=[f"{d_abs}=Telemetry_Engine!$B$10"], stopIfTrue=True, fill=fill(PALETTE["orange"]), font=font(8.5, PALETTE["chaos"], bold=True, family=HUD_FONT)),
+                FormulaRule(formula=[f"{d_abs}=Telemetry_Engine!$B$10"], stopIfTrue=True, fill=fill(PALETTE["orange"]), font=font(9, PALETTE["chaos"], bold=True, family=HUD_FONT)),
             )
             ws.conditional_formatting.add(
-                f"{l1}{r_l1}:{l2}{r_l2}",
-                FormulaRule(formula=[f'AND(MONTH({d_abs})=MONTH(\'Daily Habit Tracker\'!$W$4),${l1}{r_l1}<>"")'], fill=fill(PALETTE["choc"]), font=font(8, PALETTE["yellow"], bold=True)),
+                f"{l1}{r_l1}:{l2}{r_l3}",
+                FormulaRule(formula=[f'AND(MONTH({d_abs})=MONTH(\'Daily Habit Tracker\'!$W$4),OR(${l1}${r_l1}<>"",${l1}${r_l2}<>"",${l1}${r_l3}<>""))'], fill=fill(PALETTE["choc"]), font=font(8, PALETTE["yellow"], bold=True)),
             )
 
-    add_tip(ws, "C11:P28", "Auto Monthly Calendar", "Auto-synced to Tasks [02], Events [04] & Bills [06]. Completed items clear automatically.")
-    ws.row_dimensions[29].height = 6
-    add_footer_guide(ws, 30, 2, 16, "[GUIDE]  100% AUTO-SYNCED CALENDAR   •   ADD TASKS IN [02], EVENTS IN [04], BILLS IN [06]   •   COMPLETED ITEMS CLEAR AUTOMATICALLY")
+    add_tip(ws, "C11:P34", "Auto Monthly Calendar", "Auto-synced to Tasks [02], Events [03] & Bills [05]. Completed items clear automatically.")
+    ws.row_dimensions[35].height = 4
+    add_footer_guide(ws, 36, 2, 16, "[GUIDE]  100% AUTO-SYNCED CALENDAR   •   ADD TASKS IN [02], EVENTS IN [03], BILLS IN [05]   •   COMPLETED ITEMS CLEAR AUTOMATICALLY")
+    ws.row_dimensions[37].height = 8
 
 
 # ------------------------------------------------------------------------------
@@ -2054,10 +2068,10 @@ def build_planner_schedule(ws):
     nav_spans = [
         ("Daily Habit Tracker",  "[01] HABITS",    2,  3),
         ("Task Tracker",         "[02] TASKS",     4,  5),
-        ("Monthly Calendar",     "[03] CALENDAR",  6,  7),
-        ("Planner & Schedule",   "[04] PLANNER",   8,  9),
-        ("Sleep & Wellness Log", "[05] SLEEP LOG",10, 12),
-        ("Bills & Finance",      "[06] BILLS",    13, 13),
+        ("Planner & Schedule",   "[03] PLANNER",   6,  7),
+        ("Sleep & Wellness Log", "[04] SLEEP LOG", 8,  9),
+        ("Bills & Finance",      "[05] BILLS",    10, 11),
+        ("Monthly Calendar",     "[06] CALENDAR", 12, 13),
         ("Monthly Dashboard",    "[07] MONTHLY",  14, 15),
         ("Annual Dashboard",     "[08] ANNUAL",   16, 17),
     ]
@@ -2084,10 +2098,10 @@ def build_planner_schedule(ws):
     radar_kpis = [
         (2,  4,  "TASKS DUE NEXT 7D",  f'={t_next7}&" Open"',                None,      PALETTE["orange"]),
         (5,  7,  "OVERDUE ITEMS",      f'=({t_over}+{b_over})&" Overdue"',    None,      PALETTE["crimson"]),
-        (8,  9,  "BILLS PAID [06]",    "=Telemetry_Engine!AR56",              "0%",      PALETTE["yellow"]),
+        (8,  9,  "BILLS PAID [05]",    "=Telemetry_Engine!AR56",              "0%",      PALETTE["yellow"]),
         (11, 12, "OPEN EVENTS",        '=Telemetry_Engine!AR57&" Open"',      None,      PALETTE["exub"]),
         (13, 15, "MONTH HABIT %",      "=Telemetry_Engine!B8",                "0.0%",    PALETTE["orange"]),
-        (16, 17, "AVG SLEEP [05]",     "='Sleep & Wellness Log'!B6",          '0.0" h"', PALETTE["dust"]),
+        (16, 17, "AVG SLEEP [04]",     "='Sleep & Wellness Log'!B6",          '0.0" h"', PALETTE["dust"]),
     ]
     for c1, c2, lbl, val_fml, nf, acc_c in radar_kpis:
         l1, l2 = get_column_letter(c1), get_column_letter(c2)
@@ -2108,7 +2122,7 @@ def build_planner_schedule(ws):
     sec_hdr_bdr = Border(left=side(PALETTE["thunder"]), right=side(PALETTE["thunder"]), top=side(PALETTE["exub"], "medium"), bottom=side(PALETTE["thunder"]))
 
     # Left (B9:I31): EVENTS & APPOINTMENTS (20 Rows: 11..30)
-    ws.merge_cells("B9:I9"); ws["B9"] = "[ EVENTS & APPOINTMENTS  //  20 SLOTS  •  SYNC TO [03] CALENDAR ]"
+    ws.merge_cells("B9:I9"); ws["B9"] = "[ EVENTS & APPOINTMENTS  //  20 SLOTS  •  SYNC TO [06] CALENDAR ]"
     style_range(ws, "B9:I9", bg=PALETTE["shoewax"], fg=PALETTE["cloud"], sz=8.5, bold=True, align=Alignment(horizontal="left", vertical="center", indent=1), border=sec_hdr_bdr, font_name=HUD_FONT)
 
     ws["B10"] = "DATE"; ws.merge_cells("C10:G10"); ws["C10"] = "EVENT / APPOINTMENT"; ws["H10"] = "TIME ▼"; ws["I10"] = "DONE ✓"
@@ -2133,7 +2147,7 @@ def build_planner_schedule(ws):
     style_range(ws, "B31:G31", bg=PALETTE["shoewax"], fg=PALETTE["spanish"], sz=7.5, bold=True, align=Alignment(horizontal="right", vertical="center"), border=row_border(left_c=PALETTE["thunder"], top_c=PALETTE["thunder"], bot_c=PALETTE["thunder"]), font_name=HUD_FONT)
     style_range(ws, "H31:I31", bg=PALETTE["elev_sub"], fg=PALETTE["cloud"], sz=8.5, bold=True, align=Alignment(horizontal="center", vertical="center"), border=box_border(PALETTE["hairline"]), font_name=HUD_FONT)
 
-    add_tip(ws, "B11:B30", "Event Date", "Type date (e.g. 2026-12-10) — automatically appears on [03] CALENDAR.")
+    add_tip(ws, "B11:B30", "Event Date", "Type date (e.g. 2026-12-10) — automatically appears on [06] CALENDAR.")
     dv_etm = DataValidation(type="list", formula1="=Telemetry_Engine!$BH$5:$BH$37", allow_blank=True, errorStyle="information")
     dv_etm.showErrorMessage = False; dv_etm.showInputMessage = False
     ws.add_data_validation(dv_etm); dv_etm.add("H11:H30")
@@ -2158,7 +2172,7 @@ def build_planner_schedule(ws):
     add_tip(ws, "K11:Q30", "Weekly Focus & Notes", "Jot down weekly priorities, meeting prep, or quick reminders.")
 
     ws.row_dimensions[32].height = 6
-    add_footer_guide(ws, 33, 2, 17, "[GUIDE]  ADD UP TO 20 EVENTS   •   EVENT DATES SYNC TO [03] CALENDAR   •   CHECK [✓] TO CLEAR FROM CALENDAR   •   TODAY = Ctrl+;")
+    add_footer_guide(ws, 33, 2, 17, "[GUIDE]  ADD UP TO 20 EVENTS   •   EVENT DATES SYNC TO [06] CALENDAR   •   CHECK [✓] TO CLEAR FROM CALENDAR   •   TODAY = Ctrl+;")
 
 
 # ------------------------------------------------------------------------------
@@ -2185,10 +2199,10 @@ def build_bills_finance(ws):
     nav_spans = [
         ("Daily Habit Tracker",  "[01] HABITS",    2,  3),
         ("Task Tracker",         "[02] TASKS",     4,  5),
-        ("Monthly Calendar",     "[03] CALENDAR",  6,  7),
-        ("Planner & Schedule",   "[04] PLANNER",   8,  9),
-        ("Sleep & Wellness Log", "[05] SLEEP LOG",10, 11),
-        ("Bills & Finance",      "[06] BILLS",    12, 13),
+        ("Planner & Schedule",   "[03] PLANNER",   6,  7),
+        ("Sleep & Wellness Log", "[04] SLEEP LOG", 8,  9),
+        ("Bills & Finance",      "[05] BILLS",    10, 11),
+        ("Monthly Calendar",     "[06] CALENDAR", 12, 13),
         ("Monthly Dashboard",    "[07] MONTHLY",  14, 15),
         ("Annual Dashboard",     "[08] ANNUAL",   16, 17),
     ]
@@ -2242,7 +2256,7 @@ def build_bills_finance(ws):
     ws.row_dimensions[9].height = 20
     ws.row_dimensions[10].height = 19
     sec_hdr_bdr = Border(left=side(PALETTE["thunder"]), right=side(PALETTE["thunder"]), top=side(PALETTE["exub"], "medium"), bottom=side(PALETTE["thunder"]))
-    ws.merge_cells("B9:Q9"); ws["B9"] = "[ MONTHLY BILLS & SUBSCRIPTIONS  //  20 SLOTS  •  DUE DATES SYNC TO PLANNER CALENDAR ]"
+    ws.merge_cells("B9:Q9"); ws["B9"] = "[ MONTHLY BILLS & SUBSCRIPTIONS  //  20 SLOTS  •  DUE DATES SYNC TO [06] CALENDAR ]"
     style_range(ws, "B9:Q9", bg=PALETTE["shoewax"], fg=PALETTE["cloud"], sz=8.5, bold=True, align=Alignment(horizontal="left", vertical="center", indent=1), border=sec_hdr_bdr, font_name=HUD_FONT)
 
     ws["B10"] = "DUE DATE"
@@ -2296,7 +2310,7 @@ def build_bills_finance(ws):
 
     dv_bc = DataValidation(type="list", formula1="=Telemetry_Engine!$AX$5:$AX$11", allow_blank=True)
     ws.add_data_validation(dv_bc); dv_bc.add("G11:G30")
-    add_tip(ws, "B11:B30", "Bill Due Date", "Type due date (e.g. 2026-12-15) — syncs automatically to [03] CALENDAR.")
+    add_tip(ws, "B11:B30", "Bill Due Date", "Type due date (e.g. 2026-12-15) — syncs automatically to [06] CALENDAR.")
     attach_check_ux(ws, "M11:M30", "M11", PALETTE["exub"], checked_fg=PALETTE["cloud"], font_sz=8.5)
 
     ws.conditional_formatting.add("B11:L30", FormulaRule(formula=[f'AND($C11<>"",{is_checked("M11")})'], stopIfTrue=True, font=font(8.5, PALETTE["dull"], strike=True)))
@@ -2346,17 +2360,25 @@ def build_bills_finance(ws):
 
     ws.row_dimensions[42].height = 19.5
     ws.merge_cells("B42:H42"); ws["B42"] = '="TOP CATEGORY: "&IF($B$7=0,"—",INDEX(B35:B41,MATCH(MAX(E35:E41),E35:E41,0)))'
-    style_range(ws, "B42:H42", bg=PALETTE["elev_sub"], fg=PALETTE["orange"], sz=8, bold=True, align=Alignment(horizontal="center", vertical="center"), border=box_border(PALETTE["thunder"]), font_name=HUD_FONT)
+    style_range(ws, "B42:H42", bg=PALETTE["elev_sub"], fg=PALETTE["orange"], sz=8, bold=True, align=Alignment(horizontal="center", vertical="center"), border=row_border(left_c=PALETTE["thunder"], right_c=PALETTE["thunder"], top_c=PALETTE["thunder"], bot_c=PALETTE["hairline"]), font_name=HUD_FONT)
 
     for r in range(43, 46):
         ws.row_dimensions[r].height = 17.5
+    ws.merge_cells("B43:E43"); ws["B43"] = "ALERT WATCH"
+    ws.merge_cells("F43:H43"); ws["F43"] = '=COUNTIF(N11:N30,"OVERDUE")&" Late  •  "&COUNTIF(N11:N30,"DUE SOON")&" Soon"'
+    ws.merge_cells("B44:E44"); ws["B44"] = "OPEN BILLS"
+    ws.merge_cells("F44:H44"); ws["F44"] = '=(COUNTIF(N11:N30,"OVERDUE")+COUNTIF(N11:N30,"DUE SOON")+COUNTIF(N11:N30,"UPCOMING"))&" Unpaid"'
+    style_range(ws, "B43:E43", bg=PALETTE["shoewax"], fg=PALETTE["spanish"], sz=7.5, bold=True, align=Alignment(horizontal="left", vertical="center", indent=1), border=row_border(left_c=PALETTE["thunder"], bot_c=PALETTE["hairline"]), font_name=HUD_FONT)
+    style_range(ws, "F43:H43", bg=PALETTE["shoewax"], fg=PALETTE["dust"], sz=8, bold=True, align=Alignment(horizontal="center", vertical="center"), border=row_border(right_c=PALETTE["thunder"], bot_c=PALETTE["hairline"]), font_name=HUD_FONT)
+    style_range(ws, "B44:E44", bg=PALETTE["zebra_bg"], fg=PALETTE["spanish"], sz=7.5, bold=True, align=Alignment(horizontal="left", vertical="center", indent=1), border=row_border(left_c=PALETTE["thunder"], bot_c=PALETTE["thunder"]), font_name=HUD_FONT)
+    style_range(ws, "F44:H44", bg=PALETTE["zebra_bg"], fg=PALETTE["yellow"], sz=8, bold=True, align=Alignment(horizontal="center", vertical="center"), border=row_border(right_c=PALETTE["thunder"], bot_c=PALETTE["thunder"]), font_name=HUD_FONT)
 
     bill_cat_bar = BarChart()
     bill_cat_bar.type = "bar"; bill_cat_bar.gapWidth = 44
     bill_cat_bar.add_data(Reference(ws.parent["Telemetry_Engine"], min_col=44, min_row=82, max_row=89), titles_from_data=True)
     bill_cat_bar.set_categories(Reference(ws.parent["Telemetry_Engine"], min_col=43, min_row=83, max_row=89))
     bill_cat_bar.x_axis.scaling.orientation = "maxMin"
-    bill_cat_bar.y_axis.scaling.min = 0; bill_cat_bar.y_axis.number_format = "#,##0"
+    bill_cat_bar.y_axis.scaling.min = 0; bill_cat_bar.y_axis.number_format = "#,##0.##"
     style_chart_mono(bill_cat_bar, "BILLS SPEND BY CATEGORY", PALETTE["cloud"], show_legend=False)
     if bill_cat_bar.series:
         pts = []
@@ -2385,7 +2407,7 @@ def build_bills_finance(ws):
             Rule(type="expression", formula=[f'$N$4="{cur_sym}"'], dxf=DifferentialStyle(numFmt=NumberFormat(numFmtId=166 + cur_idx * 2, formatCode=fmt_int))),
         )
 
-    add_footer_guide(ws, 46, 2, 17, "[GUIDE]  ADD UP TO 20 BILLS   •   DUE DATES SYNC TO [03] CALENDAR   •   PICK CURRENCY IN N4   •   TODAY = Ctrl+;")
+    add_footer_guide(ws, 46, 2, 17, "[GUIDE]  ADD UP TO 20 BILLS   •   DUE DATES SYNC TO [06] CALENDAR   •   PICK CURRENCY IN N4   •   TODAY = Ctrl+;")
 
 
 # ------------------------------------------------------------------------------
@@ -2536,14 +2558,14 @@ def build_annual_dashboard(ws):
     bills_ann.type = "col"; bills_ann.gapWidth = 45
     bills_ann.add_data(Reference(ws, min_col=6, min_row=9, max_row=21), titles_from_data=True)
     bills_ann.set_categories(Reference(ws, min_col=2, min_row=10, max_row=21))
-    bills_ann.y_axis.scaling.min = 0; bills_ann.y_axis.number_format = "#,##0"
+    bills_ann.y_axis.scaling.min = 0; bills_ann.y_axis.number_format = "#,##0.##"
     style_chart_mono(bills_ann, "ANNUAL BILLS SPEND  //  12-MONTH TREND", PALETTE["cloud"], show_legend=False)
     if bills_ann.series:
         bills_ann.series[0].graphicalProperties.solidFill = PALETTE["orange"]
         bills_ann.series[0].graphicalProperties.line.noFill = True
     anchor_chart(ws, bills_ann, 11, 23, 15, 35)
 
-    add_footer_guide(ws, 36, 2, 15, "[GUIDE]  LOG PAST MONTHS IN ARCHIVE COLS (G–J)   •   CURRENT MONTH SYNCS AUTOMATICALLY FROM [01]–[06]")
+    add_footer_guide(ws, 36, 2, 15, "[GUIDE]  LOG PAST MONTHS IN ARCHIVE COLS (G–J)   •   CURRENT MONTH SYNCS AUTOMATICALLY FROM [01]–[05]")
 
 
 if __name__ == "__main__":
