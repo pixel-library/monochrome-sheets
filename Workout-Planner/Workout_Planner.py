@@ -1,11 +1,17 @@
 """
-Horizon Fitness — Daily & Weekly Workout Planner (Horizon Dark Theme).
+Horizon Fitness — Single-Page Weekly Workout Planner & Live Analysis (Horizon Dark Theme).
 
-3-Tab Architecture matching Horizon.xlsx & Assignment_Planner.xlsx:
-  1. [01] WEEKLY PLANNER    — 2x4 Card Grid: Week Overview (auto-synced) + Sunday-Saturday
-                              Daily Strength & Cardio Trackers with Done ✓ toggles
-  2. [02] LOG & ANALYTICS   — Weekly Volume & Split KPIs, Charts + 80-Row PR & Workout Log
-  3. [03] LIBRARY & SETUP   — Editable Muscle Groups, Exercise Library, Settings & Guide
+Single-Page Architecture (204.0 Total Width / 200.0 Content Width):
+  - [ Weekly Planner ] (Visible):
+      * Top Banner: Title, Week Start Date selector, Weight Unit selector, Live Weekly Pulse
+      * 2x4 Card Grid: Week Overview (auto-synced) + Sunday-Saturday Daily Strength & Cardio
+        Trackers with Done ✓ toggles
+      * Integrated Weekly Analysis Dashboard (4 aligned cards):
+          1. Weekly Snapshot & KPIs (Completion %, Active/Rest Days, Sets, Cardio, Est. Volume)
+          2. Day-by-Day Analysis Table (Sets, Cardio, Est. Volume per day + Totals)
+          3. Sets & Cardio by Day (Clustered Bar Chart)
+          4. Muscle Focus Split (Doughnut Chart)
+  - [ _Engine ] (Hidden): Aggregation formulas & dropdown source lists
 """
 
 from functools import lru_cache
@@ -71,9 +77,6 @@ DAYS = [
 
 STRENGTH_ROWS = 8
 CARDIO_ROWS = 8
-LOG_START = 19
-LOG_END = 98  # 80 historical / PR log rows
-UNIFORM_CONTENT_WIDTH = 200.0
 
 DEFAULT_MUSCLE_GROUPS = [
     "rest day", "chest", "back", "shoulders", "bicep", "tricep",
@@ -92,16 +95,16 @@ DEFAULT_EXERCISES = [
     "deadlift", "lat pulldown", "bench press", "bicep curls",
 ]
 
-# Card grid placement on [01] WEEKLY PLANNER:
-# 4 card slots horizontally, each 6 columns wide, separated by 1 spacer col.
+# Card grid placement on 'Weekly Planner':
+# 4 card slots horizontally, each 6 columns wide (48.5), separated by 1 spacer col (2.0).
 DAY_CARD_POS = {
-    "SUNDAY":    (6,  9),
-    "MONDAY":    (6,  16),
-    "TUESDAY":   (6,  23),
-    "WEDNESDAY": (31, 2),
-    "THURSDAY":  (31, 9),
-    "FRIDAY":    (31, 16),
-    "SATURDAY":  (31, 23),
+    "SUNDAY":    (4,  9),
+    "MONDAY":    (4,  16),
+    "TUESDAY":   (4,  23),
+    "WEDNESDAY": (29, 2),
+    "THURSDAY":  (29, 9),
+    "FRIDAY":    (29, 16),
+    "SATURDAY":  (29, 23),
 }
 
 
@@ -148,15 +151,6 @@ def align_obj(horizontal="center", vertical="center", indent=0, wrap_text=False)
     return Alignment(horizontal=horizontal, vertical=vertical, indent=indent, wrap_text=wrap_text)
 
 
-def paint_canvas(ws, max_row, max_col, bg_color=PALETTE["chaos"]):
-    ws.views.sheetView[0].showGridLines = False
-    ws.views.sheetView[0].zoomScale = 100
-    bg = fill(bg_color)
-    for r in range(1, max_row + 1):
-        for c in range(1, max_col + 1):
-            ws.cell(row=r, column=c).fill = bg
-
-
 def iter_cells(ws, cell_range):
     """Yield every Cell in an openpyxl range or single-cell reference."""
     cells_or_rows = ws[cell_range]
@@ -166,6 +160,15 @@ def iter_cells(ws, cell_range):
     for row in cells_or_rows:
         for cell in row:
             yield cell
+
+
+def paint_canvas(ws, max_row, max_col, bg_color=PALETTE["chaos"]):
+    ws.views.sheetView[0].showGridLines = False
+    ws.views.sheetView[0].zoomScale = 100
+    bg = fill(bg_color)
+    for r in range(1, max_row + 1):
+        for c in range(1, max_col + 1):
+            ws.cell(row=r, column=c).fill = bg
 
 
 def style_range(
@@ -317,7 +320,7 @@ def style_chart_mono(
                     )
 
 
-def anchor_chart(ws, chart, c1, r1, c2, r2, pad_x=25000, pad_y=20000):
+def anchor_chart(ws, chart, c1, r1, c2, r2, pad_x=20000, pad_y=15000):
     anchor = TwoCellAnchor(
         _from=AnchorMarker(col=c1 - 1, colOff=pad_x, row=r1 - 1, rowOff=pad_y),
         to=AnchorMarker(col=c2, colOff=-pad_x, row=r2, rowOff=-pad_y),
@@ -325,34 +328,7 @@ def anchor_chart(ws, chart, c1, r1, c2, r2, pad_x=25000, pad_y=20000):
     ws.add_chart(chart, anchor)
 
 
-def add_nav_bar(ws, active_tab, nav_spans):
-    ws.row_dimensions[1].height = 8
-    ws.row_dimensions[2].height = 25
-    for sheet_name, label, c1, c2 in nav_spans:
-        if c2 > c1:
-            ws.merge_cells(start_row=2, start_column=c1, end_row=2, end_column=c2)
-        is_active = sheet_name == active_tab
-        disp = f"▸ {label}" if is_active else label
-        ws.cell(row=2, column=c1, value=f'=HYPERLINK("#\'{sheet_name}\'!A1","{disp}")')
-        bg = PALETTE["shoewax"] if is_active else PALETTE["grid_bg"]
-        fg = PALETTE["orange"] if is_active else PALETTE["dull"]
-        bdr = Border(
-            left=side(PALETTE["hairline"] if is_active else PALETTE["grid_line"]),
-            right=side(PALETTE["hairline"] if is_active else PALETTE["grid_line"]),
-            top=side(PALETTE["hairline"] if is_active else PALETTE["grid_line"]),
-            bottom=side(PALETTE["exub"], "thick") if is_active else side(PALETTE["hairline"]),
-        )
-        rng = f"{get_column_letter(c1)}2:{get_column_letter(c2)}2"
-        style_range(
-            ws, rng, bg=bg, fg=fg, sz=8, bold=is_active,
-            align=align_obj("center", "center"), border=bdr, font_name=HUD_FONT,
-        )
-
-
-def add_footer_guide(
-    ws, row_idx, c1, c2,
-    text="[GUIDE]  DARK WELLS = TYPE / PICK DROPDOWN   •   \"—\" = AUTO FORMULA   •   DONE / PR = ✓ / 1 / x   •   TODAY = Ctrl+;",
-):
+def add_footer_guide(ws, row_idx, c1, c2, text):
     ws.row_dimensions[row_idx].height = 16
     ws.merge_cells(start_row=row_idx, start_column=c1, end_row=row_idx, end_column=c2)
     ws.cell(row=row_idx, column=c1, value=text)
@@ -373,7 +349,6 @@ def add_tip(ws, cell_range, title, message):
 
 
 def make_dropdown(ws, formula1, title=None, prompt=None, allow_custom=False):
-    """Create one reusable DataValidation object that can cover multiple cell ranges."""
     dv = DataValidation(type="list", formula1=formula1, allow_blank=True)
     if allow_custom:
         dv.errorStyle = "information"
@@ -386,13 +361,7 @@ def make_dropdown(ws, formula1, title=None, prompt=None, allow_custom=False):
     return dv
 
 
-def add_dropdown(ws, sqref, formula1, title=None, prompt=None, allow_custom=False):
-    dv = make_dropdown(ws, formula1, title, prompt, allow_custom)
-    dv.add(sqref)
-    return dv
-
-
-def make_check_dv(ws, title="Mark Done", prompt="Pick ✓ from dropdown, or type 1 or x (Del to clear)."):
+def make_check_dv(ws, title="Day Complete", prompt="Pick ✓ from dropdown, or type 1 or x when workout is finished."):
     dv = DataValidation(type="list", formula1="=_Engine!$AA$2:$AA$2", allow_blank=True)
     dv.showDropDown = False
     dv.errorStyle = "information"
@@ -404,9 +373,9 @@ def make_check_dv(ws, title="Mark Done", prompt="Pick ✓ from dropdown, or type
     return dv
 
 
-def attach_check_ux(ws, cell_range, top_left_cell, checked_fill=PALETTE["yellow"], checked_fg=PALETTE["chaos"], font_sz=8.5, dv=None):
+def attach_check_ux(ws, cell_range, top_left_cell, checked_fill=PALETTE["exub"], checked_fg=PALETTE["cloud"], font_sz=8.5, dv=None):
     if dv is None:
-        dv = make_check_dv(ws, "Mark PR / Done")
+        dv = make_check_dv(ws)
     dv.add(cell_range)
     ws.conditional_formatting.add(
         cell_range,
@@ -445,7 +414,7 @@ def card_refs_for_day(day_name):
 
 
 # ==============================================================================
-# HIDDEN _ENGINE SHEET
+# HIDDEN _ENGINE SHEET (FORMULAS + DROPDOWN LISTS)
 # ==============================================================================
 def build_engine_sheet(wb):
     ws = wb.create_sheet("_Engine")
@@ -472,7 +441,7 @@ def build_engine_sheet(wb):
         cs_ref = f"{wp}{ref['cardio_sum']}"
         dn_ref = f"{wp}{ref['done']}"
 
-        ws.cell(row=idx, column=1, value=day_name.title())
+        ws.cell(row=idx, column=1, value=day_name[:3].title())
         ws.cell(row=idx, column=2, value=f'=IF({mg1_ref}="","",LOWER(TRIM({mg1_ref})))')
         ws.cell(row=idx, column=3, value=f'=IF({mg2_ref}="","",LOWER(TRIM({mg2_ref})))')
         ws.cell(row=idx, column=4, value=f'=IF({cs_ref}="","",LOWER(TRIM({cs_ref})))')
@@ -521,17 +490,25 @@ def build_engine_sheet(wb):
         ws.cell(row=i, column=15, value=lbl)
         ws.cell(row=i, column=16, value=f"={fml}")
 
-    # Dropdown helpers (Cols AA:AB)
+    # Dropdown source lists (Cols AA:AE)
     ws["AA1"], ws["AA2"] = "Check", "✓"
     ws["AB1"], ws["AB2"], ws["AB3"] = "Units", "lb", "kg"
+    ws["AC1"], ws["AD1"], ws["AE1"] = "MuscleGroups", "StrengthExercises", "CardioTypes"
+    for i, val in enumerate(DEFAULT_MUSCLE_GROUPS, start=2):
+        ws.cell(row=i, column=29, value=val)
+    for i, val in enumerate(DEFAULT_EXERCISES, start=2):
+        ws.cell(row=i, column=30, value=val)
+    for i, val in enumerate(DEFAULT_CARDIO_TYPES, start=2):
+        ws.cell(row=i, column=31, value=val)
+
     protect_sheet(ws)
 
 
 # ==============================================================================
-# TAB 1: [01] WEEKLY PLANNER — 2x4 CARD GRID IN HORIZON DARK THEME
+# WEEKLY PLANNER CARDS (TOP 2x4 GRID)
 # ==============================================================================
 def build_week_overview_card(ws):
-    r0, c0 = 6, 2
+    r0, c0 = 4, 2
     c_end = c0 + 5
 
     ws.merge_cells(start_row=r0, start_column=c0, end_row=r0, end_column=c_end)
@@ -546,7 +523,6 @@ def build_week_overview_card(ws):
         dr = r0 + 1 + idx * 3
         dref = card_refs_for_day(day_name)
 
-        # Day Badge (auto-shows ✓ prefix and highlights when daily card DONE is checked)
         ws.merge_cells(start_row=dr, start_column=c0, end_row=dr + 2, end_column=c0 + 1)
         ws.cell(row=dr, column=c0, value=f'=IF({is_checked(dref["done"])},"✓ {day_name}","{day_name}")')
         badge_rng = f"{get_column_letter(c0)}{dr}:{get_column_letter(c0+1)}{dr+2}"
@@ -564,7 +540,6 @@ def build_week_overview_card(ws):
             ),
         )
 
-        # MUSCLE GROUPS label (Col 2 across 2 rows)
         ws.merge_cells(start_row=dr, start_column=c0 + 2, end_row=dr + 1, end_column=c0 + 2)
         ws.cell(row=dr, column=c0 + 2, value="MUSCLE GROUPS")
         style_range(
@@ -573,7 +548,6 @@ def build_week_overview_card(ws):
             align=align_obj("center", "center"), font_name=HUD_FONT,
         )
 
-        # Auto-synced Muscle Groups 1 & 2 (Cols 3..5)
         ws.merge_cells(start_row=dr, start_column=c0 + 3, end_row=dr, end_column=c_end)
         ws.merge_cells(start_row=dr + 1, start_column=c0 + 3, end_row=dr + 1, end_column=c_end)
         ws.cell(row=dr, column=c0 + 3, value=f'=IF({dref["mg1"]}="","—",{dref["mg1"]})')
@@ -584,7 +558,6 @@ def build_week_overview_card(ws):
             align=align_obj("center", "center"),
         )
 
-        # CARDIO label + Auto-synced Cardio summary (Row dr+2)
         ws.cell(row=dr + 2, column=c0 + 2, value="CARDIO")
         style_range(
             ws, f"{get_column_letter(c0+2)}{dr+2}:{get_column_letter(c0+2)}{dr+2}",
@@ -605,7 +578,6 @@ def build_week_overview_card(ws):
                        font=font(8.5, PALETTE["dull"], italic=True)),
         )
 
-    # Bottom 2 rows (Rows 28..29): Live Weekly Pulse
     ws.merge_cells(start_row=r0 + 22, start_column=c0, end_row=r0 + 22, end_column=c_end)
     ws.cell(row=r0 + 22, column=c0, value="[ WEEKLY PULSE ]")
     style_range(
@@ -655,7 +627,7 @@ def build_day_card(ws, day_name, day_offset, accent_c, shared_dvs):
     ws.merge_cells(start_row=r0 + 1, start_column=c0, end_row=r0 + 1, end_column=c1)
     ws.merge_cells(start_row=r0 + 1, start_column=c2, end_row=r0 + 1, end_column=c3)
     ws.cell(row=r0 + 1, column=c0, value="DATE")
-    ws.cell(row=r0 + 1, column=c2, value=f"=$K$4+{day_offset}")
+    ws.cell(row=r0 + 1, column=c2, value=f"=$K$2+{day_offset}")
     ws.cell(row=r0 + 1, column=c4, value="DONE")
     style_range(
         ws, f"{get_column_letter(c0)}{r0+1}:{get_column_letter(c1)}{r0+1}",
@@ -735,7 +707,6 @@ def build_day_card(ws, day_name, day_offset, accent_c, shared_dvs):
         r = str_start + i
         bg_r = PALETTE["input_bg"] if i % 2 == 0 else PALETTE["zebra_bg"]
         ws.merge_cells(start_row=r, start_column=c1, end_row=r, end_column=c2)
-
         style_range(
             ws, f"{get_column_letter(c0)}{r}:{get_column_letter(c0)}{r}",
             bg=bg_r, fg=PALETTE["orange"], sz=8.5, bold=True,
@@ -782,7 +753,6 @@ def build_day_card(ws, day_name, day_offset, accent_c, shared_dvs):
         bg_r = PALETTE["input_bg"] if i % 2 == 0 else PALETTE["zebra_bg"]
         ws.merge_cells(start_row=r, start_column=c0, end_row=r, end_column=c2)
         ws.merge_cells(start_row=r, start_column=c4, end_row=r, end_column=c5)
-
         style_range(
             ws, f"{get_column_letter(c0)}{r}:{get_column_letter(c2)}{r}",
             bg=bg_r, fg=PALETTE["cloud"], sz=8.5, bold=False,
@@ -801,7 +771,6 @@ def build_day_card(ws, day_name, day_offset, accent_c, shared_dvs):
 
     apply_cell_border_grid(ws, r0, c0, r0 + 23, c5, outer=PALETTE["thunder"], inner=PALETTE["hairline"], top_accent=accent_c)
 
-    # Attach shared dropdown rules (5 shared DataValidation objects across all 7 days)
     shared_dvs["mg"].add(f"{get_column_letter(c2)}{r0+2}:{get_column_letter(c2)}{r0+3}")
     shared_dvs["cardio"].add(f"{get_column_letter(c2)}{r0+4}")
     shared_dvs["str_ex"].add(f"{get_column_letter(c1)}{str_start}:{get_column_letter(c1)}{str_start+STRENGTH_ROWS-1}")
@@ -816,177 +785,152 @@ def build_day_card(ws, day_name, day_offset, accent_c, shared_dvs):
     ]
 
 
-def build_weekly_planner_tab(wb, nav_spans):
-    ws = wb.create_sheet("Weekly Planner", 0)
-    configure_page(ws, landscape=True, fit_height=1, print_area="B1:AB56")
-    paint_canvas(ws, 56, 29)
-
-    ws.column_dimensions["A"].width = 2.0
-    ws.column_dimensions["AC"].width = 2.0
-    for sp_col in ("H", "O", "V"):
-        ws.column_dimensions[sp_col].width = 2.0
-
-    slot_widths = [6.0, 6.5, 13.5, 8.5, 6.0, 8.0]  # 48.5 per card -> 4*48.5 + 3*2.0 = 200.0 content (204.0 total)
-    for slot_start in (2, 9, 16, 23):
-        for offset, w in enumerate(slot_widths):
-            ws.column_dimensions[get_column_letter(slot_start + offset)].width = w
-
-    add_nav_bar(ws, "Weekly Planner", nav_spans)
-    ws.row_dimensions[3].height = 6
-    ws.row_dimensions[4].height = 26
-
-    # Top Title & Week Controls Banner (Row 4, B4:AB4)
-    make_card_box(ws, 4, 2, 4, 28, bg=PALETTE["shoewax"], border_color=PALETTE["thunder"], top_accent=PALETTE["exub"])
-    ws.merge_cells("B4:H4")
-    ws["B4"] = "HORIZON FITNESS  //  WORKOUT PLANNER"
-    style_range(ws, "B4:H4", bg=PALETTE["shoewax"], fg=PALETTE["cloud"], sz=10.5, bold=True,
-                align=align_obj("left", "center", indent=1), font_name=HUD_FONT)
-
-    ws.merge_cells("I4:J4")
-    ws["I4"] = "WEEK OF:"
-    style_range(ws, "I4:J4", bg=PALETTE["shoewax"], fg=PALETTE["spanish"], sz=8, bold=True,
-                align=align_obj("right", "center"), font_name=HUD_FONT)
-
-    ws.merge_cells("K4:M4")
-    ws["K4"] = "=TODAY()-WEEKDAY(TODAY())+1"
-    style_range(ws, "K4:M4", bg=PALETTE["input_bg"], fg=PALETTE["orange"], sz=8.5, bold=True,
-                align=align_obj("center", "center"),
-                border=box_border(PALETTE["exub"]), num_fmt="yyyy-mm-dd", font_name=HUD_FONT)
-    add_tip(ws, "K4:M4", "Week Start Date", "Defaults to this Sunday. Type any date (YYYY-MM-DD) to shift all 7 day dates automatically.")
-
-    ws.merge_cells("N4:U4")
-    ws["N4"] = '="ACTIVE: "&_Engine!M2&"/7   •   REST: "&_Engine!M3&"   •   EXERCISES: "&_Engine!M4&"   •   SETS: "&_Engine!M5'
-    style_range(ws, "N4:U4", bg=PALETTE["shoewax"], fg=PALETTE["dust"], sz=8, bold=True,
-                align=align_obj("center", "center"), font_name=HUD_FONT)
-
-    ws.merge_cells("V4:AB4")
-    ws["V4"] = '="COMPLETED: "&_Engine!M8&"/"&_Engine!M2&"  "&REPT("■",MIN(7,_Engine!M8))&REPT("□",MAX(0,_Engine!M2-_Engine!M8))'
-    style_range(ws, "V4:AB4", bg=PALETTE["elev_sub"], fg=PALETTE["yellow"], sz=8.5, bold=True,
-                align=align_obj("center", "center"),
-                border=box_border(PALETTE["hairline"]), font_name=HUD_FONT)
-
-    ws.row_dimensions[5].height = 7
-    for r in range(6, 30):
-        ws.row_dimensions[r].height = 17.5
-    ws.row_dimensions[30].height = 8
-    for r in range(31, 55):
-        ws.row_dimensions[r].height = 17.5
-    ws.row_dimensions[55].height = 6
-
-    shared_dvs = {
-        "done": make_check_dv(ws, "Day Complete", "Pick ✓ from dropdown, or type 1 or x when workout is finished."),
-        "mg": make_dropdown(ws, "='Library & Setup'!$B$8:$B$23", "Muscle Group", "Pick from [03] LIBRARY & SETUP or type your own.", allow_custom=True),
-        "str_ex": make_dropdown(ws, "='Library & Setup'!$C$8:$C$23", "Exercise", "Pick from library or type any exercise.", allow_custom=True),
-        "cardio": make_dropdown(ws, "='Library & Setup'!$D$8:$D$23", "Cardio", "Pick from library or type any cardio activity.", allow_custom=True),
-    }
-
-    build_week_overview_card(ws)
-    unlocked = ["K4:M4"]
-    for day_name, day_offset, accent_c in DAYS:
-        unlocked.extend(build_day_card(ws, day_name, day_offset, accent_c, shared_dvs))
-
-    add_footer_guide(
-        ws, 56, 2, 28,
-        "[GUIDE]  DARK WELLS = TYPE / PICK DROPDOWN   •   DONE = ✓ / 1 / x   •   WEEK OVERVIEW AUTO-SYNCS   •   EDIT 'WEEK OF' TO SHIFT DATES",
-    )
-    protect_sheet(ws, unlocked_ranges=unlocked, allow_filter=False)
-
-
 # ==============================================================================
-# TAB 2: [02] LOG & ANALYTICS — WEEKLY METRICS, CHARTS & 80-ROW PR LOG
+# INTEGRATED ANALYSIS SECTION (4 ALIGNED CARDS ON ROWS 54..65)
 # ==============================================================================
-def build_analytics_log_tab(wb, nav_spans):
-    ws = wb.create_sheet("Log & Analytics")
-    configure_page(ws, landscape=True, fit_height=0, print_area=f"B1:K{LOG_END+1}")
-    ws.print_title_rows = "18:18"
-    paint_canvas(ws, LOG_END + 1, 12)
+def build_analysis_section(ws):
+    r_top = 54
+    r_bot = 65
 
-    col_widths = {
-        "A": 2.0,
-        "B": 13.5,   # DATE
-        "C": 12.5,   # DAY
-        "D": 22.0,   # MUSCLE GROUP
-        "E": 34.0,   # EXERCISE
-        "F": 10.0,   # SETS
-        "G": 14.0,   # WEIGHT
-        "H": 10.0,   # REPS
-        "I": 14.0,   # TIME / DIST
-        "J": 9.0,    # PR ✓
-        "K": 61.0,   # NOTES      (B:K = 200.0 content, A:L = 204.0 total)
-        "L": 2.0,
-    }
-    for c_let, w in col_widths.items():
-        ws.column_dimensions[c_let].width = w
-
-    add_nav_bar(ws, "Log & Analytics", nav_spans)
-    ws.row_dimensions[3].height = 6
-    ws.row_dimensions[4].height = 24
-    make_card_box(ws, 4, 2, 4, 11, bg=PALETTE["shoewax"], border_color=PALETTE["thunder"], top_accent=PALETTE["exub"])
-    ws.merge_cells("B4:H4")
-    ws["B4"] = "HORIZON FITNESS  //  WEEKLY ANALYTICS & PERSONAL RECORD LOG"
-    style_range(ws, "B4:H4", bg=PALETTE["shoewax"], fg=PALETTE["cloud"], sz=10.5, bold=True,
-                align=align_obj("left", "center", indent=1), font_name=HUD_FONT)
-    ws.merge_cells("I4:K4")
-    ws["I4"] = '="EST. WEEKLY VOLUME: "&TEXT(_Engine!M7,"#,##0")&" "&\'Library & Setup\'!$J$9'
-    style_range(ws, "I4:K4", bg=PALETTE["input_bg"], fg=PALETTE["orange"], sz=8.5, bold=True,
-                align=align_obj("center", "center"),
-                border=box_border(PALETTE["hairline"]), font_name=HUD_FONT)
-
-    ws.row_dimensions[5].height = 7
-    for r in range(6, 17):
-        ws.row_dimensions[r].height = 19.0
-    ws.row_dimensions[17].height = 7
-
-    # Card 1 (B6:D16): Weekly KPI Summary
-    make_card_box(ws, 6, 2, 16, 4, bg=PALETTE["shoewax"], border_color=PALETTE["thunder"], top_accent=PALETTE["exub"])
-    ws.merge_cells("B6:D6")
-    ws["B6"] = "[ WEEKLY SNAPSHOT ]"
-    style_range(ws, "B6:D6", bg=PALETTE["elev_sub"], fg=PALETTE["orange"], sz=8.5, bold=True,
+    # ------------------------------------------------------------------
+    # ANALYSIS CARD 1 (B54:G65): [ WEEKLY SNAPSHOT ]
+    # ------------------------------------------------------------------
+    make_card_box(ws, r_top, 2, r_bot, 7, bg=PALETTE["shoewax"], border_color=PALETTE["thunder"], top_accent=PALETTE["exub"])
+    ws.merge_cells(f"B{r_top}:G{r_top}")
+    ws[f"B{r_top}"] = "[ WEEKLY SNAPSHOT ]"
+    style_range(ws, f"B{r_top}:G{r_top}", bg=PALETTE["elev_sub"], fg=PALETTE["orange"], sz=8.5, bold=True,
                 align=align_obj("center", "center"),
                 border=row_border(left_c=PALETTE["thunder"], right_c=PALETTE["thunder"], top_c=PALETTE["exub"], bot_c=PALETTE["hairline"]),
                 font_name=HUD_FONT)
 
-    ws.merge_cells("B7:D7")
-    ws["B7"] = "=IFERROR(_Engine!M8/_Engine!M2,0)"
-    style_range(ws, "B7:D7", bg=PALETTE["shoewax"], fg=PALETTE["cloud"], sz=14, bold=True,
+    ws.merge_cells("B55:G55")
+    ws["B55"] = "=IFERROR(_Engine!M8/_Engine!M2,0)"
+    style_range(ws, "B55:G55", bg=PALETTE["shoewax"], fg=PALETTE["cloud"], sz=13.5, bold=True,
                 align=align_obj("center", "center"), num_fmt="0%", font_name=HUD_FONT)
 
-    ws.merge_cells("B8:D8")
-    ws["B8"] = '="DONE "&_Engine!M8&"/"&_Engine!M2&"  "&REPT("■",MIN(7,_Engine!M8))&REPT("□",MAX(0,_Engine!M2-_Engine!M8))'
-    style_range(ws, "B8:D8", bg=PALETTE["shoewax"], fg=PALETTE["orange"], sz=8.5, bold=True,
+    ws.merge_cells("B56:G56")
+    ws["B56"] = '="DONE "&_Engine!M8&"/"&_Engine!M2&"  "&REPT("■",MIN(7,_Engine!M8))&REPT("□",MAX(0,_Engine!M2-_Engine!M8))'
+    style_range(ws, "B56:G56", bg=PALETTE["shoewax"], fg=PALETTE["orange"], sz=8.5, bold=True,
                 align=align_obj("center", "center"),
                 border=row_border(left_c=PALETTE["thunder"], right_c=PALETTE["thunder"], bot_c=PALETTE["hairline"]),
                 font_name=HUD_FONT)
 
-    kpis = [
-        (9,  "PLANNED DAYS",   "=_Engine!M2", "#,##0", PALETTE["cloud"]),
-        (10, "COMPLETED DAYS", "=_Engine!M8", "#,##0", PALETTE["yellow"]),
-        (11, "REST DAYS",      "=_Engine!M3", "#,##0", PALETTE["dust"]),
-        (12, "EXERCISES",      "=_Engine!M4", "#,##0", PALETTE["orange"]),
-        (13, "TOTAL SETS",     "=_Engine!M5", "#,##0", PALETTE["yellow"]),
-        (14, "CARDIO ENTRIES", "=_Engine!M6", "#,##0", PALETTE["orange"]),
-        (15, "EST. VOLUME",    "=_Engine!M7", "#,##0", PALETTE["cloud"]),
-        (16, "PERSONAL RECS",  f'=SUMPRODUCT(--((J{LOG_START}:J{LOG_END}=TRUE)+(J{LOG_START}:J{LOG_END}=1)+(J{LOG_START}:J{LOG_END}="x")+(J{LOG_START}:J{LOG_END}="X")+(J{LOG_START}:J{LOG_END}="✓")>0))', "#,##0", PALETTE["yellow"]),
+    snap_kpis = [
+        (57, "PLANNED WORKOUT DAYS", "=_Engine!M2", '0" / 7d"', PALETTE["cloud"]),
+        (58, "COMPLETED DAYS",       "=_Engine!M8", '0" days"', PALETTE["yellow"]),
+        (59, "REST & RECOVERY DAYS", "=_Engine!M3", '0" days"', PALETTE["dust"]),
+        (60, "STRENGTH EXERCISES",   "=_Engine!M4", "#,##0",     PALETTE["orange"]),
+        (61, "TOTAL STRENGTH SETS",  "=_Engine!M5", "#,##0",     PALETTE["yellow"]),
+        (62, "CARDIO ENTRIES",       "=_Engine!M6", "#,##0",     PALETTE["orange"]),
+        (63, "AVG SETS / DAY",       "=IFERROR(_Engine!M5/_Engine!M2,0)", "0.0", PALETTE["dust"]),
+        (64, "AVG VOLUME / DAY",     "=IFERROR(_Engine!M7/_Engine!M2,0)", "#,##0", PALETTE["dust"]),
+        (65, "EST. WEEKLY VOLUME",   "=_Engine!M7", "#,##0",     PALETTE["cloud"]),
     ]
-    for r, lbl, fml, fmt, fg_c in kpis:
-        ws.merge_cells(f"B{r}:C{r}")
+    for r, lbl, fml, fmt, fg_c in snap_kpis:
+        ws.merge_cells(f"B{r}:E{r}")
+        ws.merge_cells(f"F{r}:G{r}")
         ws.cell(row=r, column=2, value=lbl)
-        ws.cell(row=r, column=4, value=fml)
-        bot_c = PALETTE["thunder"] if r == 16 else PALETTE["hairline"]
-        style_range(ws, f"B{r}:C{r}", bg=PALETTE["shoewax"], fg=PALETTE["spanish"], sz=8, bold=True,
+        ws.cell(row=r, column=6, value=fml)
+        bot_c = PALETTE["thunder"] if r == r_bot else PALETTE["hairline"]
+        bg_k = PALETTE["shoewax"] if r % 2 == 1 else PALETTE["zebra_bg"]
+        style_range(ws, f"B{r}:E{r}", bg=bg_k, fg=PALETTE["spanish"], sz=8, bold=True,
                     align=align_obj("left", "center", indent=1),
                     border=row_border(left_c=PALETTE["thunder"], right_c=PALETTE["hairline"], bot_c=bot_c), font_name=HUD_FONT)
-        style_range(ws, f"D{r}:D{r}", bg=PALETTE["shoewax"], fg=fg_c, sz=9, bold=True,
+        style_range(ws, f"F{r}:G{r}", bg=bg_k, fg=fg_c, sz=9, bold=True,
                     align=align_obj("center", "center"),
                     border=row_border(right_c=PALETTE["thunder"], bot_c=bot_c), num_fmt=fmt, font_name=HUD_FONT)
 
-    # Card 2 (E6:H16): Bar Chart — Sets & Cardio per Day
-    make_card_box(ws, 6, 5, 16, 8, bg=PALETTE["shoewax"], border_color=PALETTE["thunder"], top_accent=PALETTE["orange"])
-    ws.merge_cells("E6:H6")
-    ws["E6"] = "[ WEEKLY SETS & CARDIO BY DAY ]"
-    style_range(ws, "E6:H6", bg=PALETTE["elev_sub"], fg=PALETTE["cloud"], sz=8.5, bold=True,
+    # ------------------------------------------------------------------
+    # ANALYSIS CARD 2 (I54:N65): [ DAY-BY-DAY ANALYSIS ]
+    # ------------------------------------------------------------------
+    make_card_box(ws, r_top, 9, r_bot, 14, bg=PALETTE["shoewax"], border_color=PALETTE["thunder"], top_accent=PALETTE["orange"])
+    ws.merge_cells(f"I{r_top}:N{r_top}")
+    ws[f"I{r_top}"] = "[ DAY-BY-DAY ANALYSIS ]"
+    style_range(ws, f"I{r_top}:N{r_top}", bg=PALETTE["elev_sub"], fg=PALETTE["orange"], sz=8.5, bold=True,
                 align=align_obj("center", "center"),
                 border=row_border(left_c=PALETTE["thunder"], right_c=PALETTE["thunder"], top_c=PALETTE["orange"], bot_c=PALETTE["hairline"]),
+                font_name=HUD_FONT)
+
+    ws.merge_cells("I55:J55")
+    ws["I55"] = "DAY"
+    ws["K55"] = "SETS"
+    ws["L55"] = "CARDIO"
+    ws.merge_cells("M55:N55")
+    ws["M55"] = "EST. VOL"
+    style_range(ws, "I55:N55", bg=PALETTE["elev_sub"], fg=PALETTE["dust"], sz=7.5, bold=True,
+                align=align_obj("center", "center"),
+                border=box_border(PALETTE["hairline"]), font_name=HUD_FONT)
+
+    for idx, (day_name, _, accent_c) in enumerate(DAYS):
+        r = 56 + idx
+        eng_r = 2 + idx
+        bg_d = PALETTE["shoewax"] if idx % 2 == 0 else PALETTE["zebra_bg"]
+        ws.merge_cells(f"I{r}:J{r}")
+        ws.merge_cells(f"M{r}:N{r}")
+        ws.cell(row=r, column=9, value=f'=IF(_Engine!K{eng_r}=1,"✓ {day_name}","{day_name}")')
+        ws.cell(row=r, column=11, value=f"=_Engine!H{eng_r}")
+        ws.cell(row=r, column=12, value=f"=_Engine!I{eng_r}")
+        ws.cell(row=r, column=13, value=f"=_Engine!J{eng_r}")
+
+        style_range(ws, f"I{r}:J{r}", bg=bg_d, fg=accent_c, sz=8, bold=True,
+                    align=align_obj("center", "center"),
+                    border=row_border(left_c=PALETTE["thunder"], right_c=PALETTE["hairline"], bot_c=PALETTE["hairline"]), font_name=HUD_FONT)
+        ws.conditional_formatting.add(
+            f"I{r}:J{r}",
+            FormulaRule(formula=[f"_Engine!K{eng_r}=1"], stopIfTrue=True,
+                        fill=fill(PALETTE["choc"]), font=font(8, PALETTE["yellow"], bold=True, family=HUD_FONT)),
+        )
+        style_range(ws, f"K{r}:K{r}", bg=bg_d, fg=PALETTE["cloud"], sz=8.5, bold=True,
+                    align=align_obj("center", "center"),
+                    border=row_border(right_c=PALETTE["hairline"], bot_c=PALETTE["hairline"]), num_fmt="#,##0", font_name=HUD_FONT)
+        style_range(ws, f"L{r}:L{r}", bg=bg_d, fg=PALETTE["dust"], sz=8.5, bold=True,
+                    align=align_obj("center", "center"),
+                    border=row_border(right_c=PALETTE["hairline"], bot_c=PALETTE["hairline"]), num_fmt="#,##0", font_name=HUD_FONT)
+        style_range(ws, f"M{r}:N{r}", bg=bg_d, fg=PALETTE["orange"], sz=8.5, bold=True,
+                    align=align_obj("center", "center"),
+                    border=row_border(right_c=PALETTE["thunder"], bot_c=PALETTE["hairline"]), num_fmt="#,##0", font_name=HUD_FONT)
+
+    # Row 63: Week Total
+    ws.merge_cells("I63:J63")
+    ws.merge_cells("M63:N63")
+    ws["I63"], ws["K63"], ws["L63"], ws["M63"] = "WEEK TOTAL", "=_Engine!M5", "=_Engine!M6", "=_Engine!M7"
+    style_range(ws, "I63:J63", bg=PALETTE["elev_sub"], fg=PALETTE["yellow"], sz=8, bold=True,
+                align=align_obj("center", "center"),
+                border=row_border(left_c=PALETTE["thunder"], right_c=PALETTE["hairline"], bot_c=PALETTE["hairline"]), font_name=HUD_FONT)
+    style_range(ws, "K63:L63", bg=PALETTE["elev_sub"], fg=PALETTE["yellow"], sz=8.5, bold=True,
+                align=align_obj("center", "center"),
+                border=row_border(right_c=PALETTE["hairline"], bot_c=PALETTE["hairline"]), num_fmt="#,##0", font_name=HUD_FONT)
+    style_range(ws, "M63:N63", bg=PALETTE["elev_sub"], fg=PALETTE["yellow"], sz=8.5, bold=True,
+                align=align_obj("center", "center"),
+                border=row_border(right_c=PALETTE["thunder"], bot_c=PALETTE["hairline"]), num_fmt="#,##0", font_name=HUD_FONT)
+
+    # Rows 64..65: Unit readout + Live Status note
+    ws.merge_cells("I64:L64")
+    ws.merge_cells("M64:N64")
+    ws["I64"] = "WEIGHT UNIT"
+    ws["M64"] = "=P2"
+    style_range(ws, "I64:L64", bg=PALETTE["shoewax"], fg=PALETTE["spanish"], sz=8, bold=True,
+                align=align_obj("left", "center", indent=1),
+                border=row_border(left_c=PALETTE["thunder"], right_c=PALETTE["hairline"], bot_c=PALETTE["hairline"]), font_name=HUD_FONT)
+    style_range(ws, "M64:N64", bg=PALETTE["shoewax"], fg=PALETTE["orange"], sz=8.5, bold=True,
+                align=align_obj("center", "center"),
+                border=row_border(right_c=PALETTE["thunder"], bot_c=PALETTE["hairline"]), font_name=HUD_FONT)
+
+    ws.merge_cells("I65:N65")
+    ws["I65"] = '=IF(_Engine!M2=0,"ADD EXERCISES ABOVE TO POPULATE ANALYSIS",IF(_Engine!M8=_Engine!M2,"✓ ALL PLANNED WORKOUTS COMPLETED","REMAINING ACTIVE DAYS: "&MAX(0,_Engine!M2-_Engine!M8)))'
+    style_range(ws, "I65:N65", bg=PALETTE["elev_sub"], fg=PALETTE["dust"], sz=7.5, bold=True,
+                align=align_obj("center", "center"),
+                border=row_border(left_c=PALETTE["thunder"], right_c=PALETTE["thunder"], bot_c=PALETTE["thunder"]), font_name=HUD_FONT)
+
+    # ------------------------------------------------------------------
+    # ANALYSIS CARD 3 (P54:U65): [ SETS & CARDIO BY DAY ]
+    # ------------------------------------------------------------------
+    make_card_box(ws, r_top, 16, r_bot, 21, bg=PALETTE["shoewax"], border_color=PALETTE["thunder"], top_accent=PALETTE["yellow"])
+    ws.merge_cells(f"P{r_top}:U{r_top}")
+    ws[f"P{r_top}"] = "[ SETS & CARDIO BY DAY ]"
+    style_range(ws, f"P{r_top}:U{r_top}", bg=PALETTE["elev_sub"], fg=PALETTE["yellow"], sz=8.5, bold=True,
+                align=align_obj("center", "center"),
+                border=row_border(left_c=PALETTE["thunder"], right_c=PALETTE["thunder"], top_c=PALETTE["yellow"], bot_c=PALETTE["hairline"]),
                 font_name=HUD_FONT)
 
     bar = BarChart()
@@ -1003,15 +947,17 @@ def build_analytics_log_tab(wb, nav_spans):
         bar.series[0].graphicalProperties.line.noFill = True
         bar.series[1].graphicalProperties.solidFill = PALETTE["yellow"]
         bar.series[1].graphicalProperties.line.noFill = True
-    anchor_chart(ws, bar, 5, 7, 8, 16)
+    anchor_chart(ws, bar, 16, 55, 21, 65)
 
-    # Card 3 (I6:K16): Doughnut Chart — Muscle Split Breakdown
-    make_card_box(ws, 6, 9, 16, 11, bg=PALETTE["shoewax"], border_color=PALETTE["thunder"], top_accent=PALETTE["yellow"])
-    ws.merge_cells("I6:K6")
-    ws["I6"] = "[ WEEKLY FOCUS BREAKDOWN ]"
-    style_range(ws, "I6:K6", bg=PALETTE["elev_sub"], fg=PALETTE["yellow"], sz=8.5, bold=True,
+    # ------------------------------------------------------------------
+    # ANALYSIS CARD 4 (W54:AB65): [ MUSCLE FOCUS SPLIT ]
+    # ------------------------------------------------------------------
+    make_card_box(ws, r_top, 23, r_bot, 28, bg=PALETTE["shoewax"], border_color=PALETTE["thunder"], top_accent=PALETTE["exub"])
+    ws.merge_cells(f"W{r_top}:AB{r_top}")
+    ws[f"W{r_top}"] = "[ MUSCLE FOCUS SPLIT ]"
+    style_range(ws, f"W{r_top}:AB{r_top}", bg=PALETTE["elev_sub"], fg=PALETTE["cloud"], sz=8.5, bold=True,
                 align=align_obj("center", "center"),
-                border=row_border(left_c=PALETTE["thunder"], right_c=PALETTE["thunder"], top_c=PALETTE["yellow"], bot_c=PALETTE["hairline"]),
+                border=row_border(left_c=PALETTE["thunder"], right_c=PALETTE["thunder"], top_c=PALETTE["exub"], bot_c=PALETTE["hairline"]),
                 font_name=HUD_FONT)
 
     don = DoughnutChart()
@@ -1040,361 +986,102 @@ def build_analytics_log_tab(wb, nav_spans):
     dark_lbl.txPr = rich_text_props(PALETTE["chaos"], size_pt=7.5, bold=True)
     empty_lbl = DataLabel(idx=5, showPercent=False, showVal=False, showCatName=False, showSerName=False, showLegendKey=False)
     don.series[0].dLbls.dLbl = [dark_lbl, empty_lbl]
-    anchor_chart(ws, don, 9, 7, 11, 16)
-
-    # Historical / PR Workout Log Table (B18:K98)
-    ws.row_dimensions[18].height = 23
-    log_headers = [
-        (2, "DATE"), (3, "DAY"), (4, "MUSCLE GROUP"), (5, "EXERCISE"),
-        (6, "SETS"), (7, "WEIGHT"), (8, "REPS"), (9, "TIME / DIST"),
-        (10, "PR ✓"), (11, "NOTES"),
-    ]
-    hdr_bdr = Border(left=side(PALETTE["thunder"]), right=side(PALETTE["thunder"]),
-                     top=side(PALETTE["exub"], "medium"), bottom=side(PALETTE["thunder"]))
-    for col_i, h_txt in log_headers:
-        c = ws.cell(row=18, column=col_i, value=h_txt)
-        c.fill = fill(PALETTE["elev_sub"])
-        c.font = font(8, PALETTE["cloud"], bold=True, family=HUD_FONT)
-        c.alignment = align_obj("center", "center")
-        c.border = hdr_bdr
-
-    ws.auto_filter.ref = f"B18:K{LOG_END}"
-
-    for r in range(LOG_START, LOG_END + 1):
-        ws.row_dimensions[r].height = 19.5
-        is_even = (r - LOG_START) % 2 == 0
-        inp_bg = PALETTE["input_bg"] if is_even else PALETTE["zebra_bg"]
-        bot_c = PALETTE["thunder"] if r == LOG_END else PALETTE["hairline"]
-
-        ws.cell(row=r, column=3, value=f'=IF(B{r}="","",UPPER(TEXT(B{r},"ddd")))')
-
-        for col_i in range(2, 12):
-            cell = ws.cell(row=r, column=col_i)
-            if col_i == 3:
-                c_bg = PALETTE["shoewax"] if is_even else PALETTE["elev_sub"]
-            elif col_i == 10:
-                c_bg = PALETTE["chaos"]
-            else:
-                c_bg = inp_bg
-            cell.fill = fill(c_bg)
-
-            is_hud = col_i in (2, 3, 6, 7, 8, 9, 10)
-            ah = "left" if col_i in (5, 11) else "center"
-            cell.font = font(
-                8.5 if col_i not in (5, 11) else 9,
-                PALETTE["orange"] if col_i == 3 else PALETTE["cloud"],
-                bold=(col_i in (3, 6, 10)),
-                family=HUD_FONT if is_hud else FONT_FAMILY,
-            )
-            cell.alignment = align_obj(ah, "center", indent=1 if ah == "left" else 0)
-            cell.border = row_border(
-                left_c=PALETTE["thunder"] if col_i == 2 else (PALETTE["hairline"] if col_i == 3 else None),
-                right_c=PALETTE["thunder"] if col_i == 11 else None,
-                bot_c=bot_c,
-            )
-        ws.cell(row=r, column=2).number_format = "yyyy-mm-dd"
-
-    add_dropdown(ws, f"D{LOG_START}:D{LOG_END}", "='Library & Setup'!$B$8:$B$23",
-                 "Muscle Group", "Pick a muscle group or type your own.", allow_custom=True)
-    add_dropdown(ws, f"E{LOG_START}:E{LOG_END}", "='Library & Setup'!$C$8:$C$23",
-                 "Exercise", "Pick from library or type any strength/cardio exercise.", allow_custom=True)
-    attach_check_ux(ws, f"J{LOG_START}:J{LOG_END}", f"J{LOG_START}", PALETTE["yellow"], PALETTE["chaos"], 8.5)
-    add_tip(ws, f"B{LOG_START}:B{LOG_END}", "Workout Date", "Type YYYY-MM-DD (or Ctrl+; for Today). Day auto-calculates in Col C.")
-
-    add_footer_guide(
-        ws, LOG_END + 1, 2, 11,
-        "[GUIDE]  LOG WORKOUTS & PRs BELOW   •   CHARTS SYNC LIVE FROM [01] WEEKLY PLANNER   •   PR COLUMN = ✓ / 1 / x",
-    )
-    protect_sheet(
-        ws,
-        unlocked_ranges=(f"B{LOG_START}:B{LOG_END}", f"D{LOG_START}:K{LOG_END}"),
-        allow_filter=True,
-    )
+    anchor_chart(ws, don, 23, 55, 28, 65)
 
 
 # ==============================================================================
-# TAB 3: [03] LIBRARY & SETUP — EDITABLE LISTS, SETTINGS & GUIDE
+# BUILD SINGLE-PAGE WEEKLY PLANNER SHEET
 # ==============================================================================
-def build_library_setup_tab(wb, nav_spans):
-    ws = wb.create_sheet("Library & Setup")
-    configure_page(ws, landscape=True, fit_height=1, print_area="B1:K38")
-    paint_canvas(ws, 38, 12)
+def build_weekly_planner_tab(wb):
+    ws = wb.create_sheet("Weekly Planner", 0)
+    configure_page(ws, landscape=True, fit_height=1, print_area="B1:AB67")
+    paint_canvas(ws, 67, 29)
 
-    col_widths = {
-        "A": 2.0,
-        "B": 21.0,  # MUSCLE GROUPS
-        "C": 28.0,  # STRENGTH EXERCISES
-        "D": 21.0,  # CARDIO TYPES
-        "E": 3.0,
-        "F": 20.0,  # SHORTCUT KEY
-        "G": 32.0,  # SHORTCUT DESCRIPTION
-        "H": 3.0,
-        "I": 27.0,  # SETTINGS / GUIDE
-        "J": 21.0,
-        "K": 24.0,  # (B:K = 200.0 content, A:L = 204.0 total)
-        "L": 2.0,
-    }
-    for c_let, w in col_widths.items():
-        ws.column_dimensions[c_let].width = w
+    ws.column_dimensions["A"].width = 2.0
+    ws.column_dimensions["AC"].width = 2.0
+    for sp_col in ("H", "O", "V"):
+        ws.column_dimensions[sp_col].width = 2.0
 
-    add_nav_bar(ws, "Library & Setup", nav_spans)
-    ws.row_dimensions[3].height = 6
-    ws.row_dimensions[4].height = 24
-    make_card_box(ws, 4, 2, 4, 11, bg=PALETTE["shoewax"], border_color=PALETTE["thunder"], top_accent=PALETTE["yellow"])
-    ws.merge_cells("B4:K4")
-    ws["B4"] = "HORIZON FITNESS  //  EXERCISE LIBRARY, PREFERENCES & QUICK GUIDE"
-    style_range(ws, "B4:K4", bg=PALETTE["shoewax"], fg=PALETTE["cloud"], sz=10.5, bold=True,
+    slot_widths = [6.0, 6.5, 13.5, 8.5, 6.0, 8.0]  # 48.5 per card -> 200.0 content / 204.0 total
+    for slot_start in (2, 9, 16, 23):
+        for offset, w in enumerate(slot_widths):
+            ws.column_dimensions[get_column_letter(slot_start + offset)].width = w
+
+    ws.row_dimensions[1].height = 8
+    ws.row_dimensions[2].height = 28
+
+    # Top Title & Controls Banner (Row 2, B2:AB2)
+    make_card_box(ws, 2, 2, 2, 28, bg=PALETTE["shoewax"], border_color=PALETTE["thunder"], top_accent=PALETTE["exub"])
+    ws.merge_cells("B2:H2")
+    ws["B2"] = "HORIZON FITNESS  //  WORKOUT PLANNER"
+    style_range(ws, "B2:H2", bg=PALETTE["shoewax"], fg=PALETTE["cloud"], sz=10.5, bold=True,
                 align=align_obj("left", "center", indent=1), font_name=HUD_FONT)
-    ws.row_dimensions[5].height = 7
 
-    for r in range(6, 38):
+    ws.merge_cells("I2:J2")
+    ws["I2"] = "WEEK OF:"
+    style_range(ws, "I2:J2", bg=PALETTE["shoewax"], fg=PALETTE["spanish"], sz=8, bold=True,
+                align=align_obj("right", "center"), font_name=HUD_FONT)
+
+    ws.merge_cells("K2:M2")
+    ws["K2"] = "=TODAY()-WEEKDAY(TODAY())+1"
+    style_range(ws, "K2:M2", bg=PALETTE["input_bg"], fg=PALETTE["orange"], sz=8.5, bold=True,
+                align=align_obj("center", "center"),
+                border=box_border(PALETTE["exub"]), num_fmt="yyyy-mm-dd", font_name=HUD_FONT)
+    add_tip(ws, "K2:M2", "Week Start Date", "Defaults to this Sunday. Type any date (YYYY-MM-DD) to shift all 7 day dates automatically.")
+
+    ws.merge_cells("N2:O2")
+    ws["N2"] = "UNIT:"
+    style_range(ws, "N2:O2", bg=PALETTE["shoewax"], fg=PALETTE["spanish"], sz=8, bold=True,
+                align=align_obj("right", "center"), font_name=HUD_FONT)
+
+    ws["P2"] = "lb"
+    style_range(ws, "P2", bg=PALETTE["input_bg"], fg=PALETTE["orange"], sz=8.5, bold=True,
+                align=align_obj("center", "center"),
+                border=box_border(PALETTE["hairline"]), font_name=HUD_FONT)
+    dv_unit = make_dropdown(ws, "=_Engine!$AB$2:$AB$3", "Weight Unit", "Pick lb or kg.")
+    dv_unit.add("P2")
+
+    ws.merge_cells("Q2:U2")
+    ws["Q2"] = '="ACTIVE: "&_Engine!M2&"/7  •  SETS: "&_Engine!M5&"  •  CARDIO: "&_Engine!M6'
+    style_range(ws, "Q2:U2", bg=PALETTE["shoewax"], fg=PALETTE["dust"], sz=8, bold=True,
+                align=align_obj("center", "center"), font_name=HUD_FONT)
+
+    ws.merge_cells("V2:AB2")
+    ws["V2"] = '="COMPLETED: "&_Engine!M8&"/"&_Engine!M2&"  "&REPT("■",MIN(7,_Engine!M8))&REPT("□",MAX(0,_Engine!M2-_Engine!M8))'
+    style_range(ws, "V2:AB2", bg=PALETTE["elev_sub"], fg=PALETTE["yellow"], sz=8.5, bold=True,
+                align=align_obj("center", "center"),
+                border=box_border(PALETTE["hairline"]), font_name=HUD_FONT)
+
+    ws.row_dimensions[3].height = 7
+    for r in range(4, 28):
+        ws.row_dimensions[r].height = 17.0
+    ws.row_dimensions[28].height = 7
+    for r in range(29, 53):
+        ws.row_dimensions[r].height = 17.0
+    ws.row_dimensions[53].height = 8
+    for r in range(54, 66):
         ws.row_dimensions[r].height = 18.5
+    ws.row_dimensions[66].height = 6
 
-    # [01] EDITABLE DROPDOWN LIBRARIES (B6:D24)
-    make_card_box(ws, 6, 2, 24, 4, bg=PALETTE["shoewax"], border_color=PALETTE["thunder"], top_accent=PALETTE["exub"])
-    ws.merge_cells("B6:D6")
-    ws["B6"] = "[01] EDITABLE DROPDOWN LIBRARIES"
-    style_range(ws, "B6:D6", bg=PALETTE["elev_sub"], fg=PALETTE["orange"], sz=8.5, bold=True,
-                align=align_obj("center", "center"),
-                border=row_border(left_c=PALETTE["thunder"], right_c=PALETTE["thunder"], top_c=PALETTE["exub"], bot_c=PALETTE["hairline"]),
-                font_name=HUD_FONT)
+    shared_dvs = {
+        "done": make_check_dv(ws, "Day Complete", "Pick ✓ from dropdown, or type 1 or x when workout is finished."),
+        "mg": make_dropdown(ws, "=_Engine!$AC$2:$AC$13", "Muscle Group", "Pick a muscle group or type your own.", allow_custom=True),
+        "str_ex": make_dropdown(ws, "=_Engine!$AD$2:$AD$17", "Exercise", "Pick an exercise or type your own.", allow_custom=True),
+        "cardio": make_dropdown(ws, "=_Engine!$AE$2:$AE$11", "Cardio", "Pick a cardio type or type your own.", allow_custom=True),
+    }
 
-    ws["B7"], ws["C7"], ws["D7"] = "MUSCLE GROUPS", "STRENGTH EXERCISES", "CARDIO TYPES"
-    style_range(ws, "B7:D7", bg=PALETTE["elev_sub"], fg=PALETTE["dust"], sz=7.5, bold=True,
-                align=align_obj("center", "center"),
-                border=box_border(PALETTE["hairline"]), font_name=HUD_FONT)
+    build_week_overview_card(ws)
+    unlocked = ["K2:M2", "P2"]
+    for day_name, day_offset, accent_c in DAYS:
+        unlocked.extend(build_day_card(ws, day_name, day_offset, accent_c, shared_dvs))
 
-    for idx in range(16):
-        r = 8 + idx
-        bg_l = PALETTE["input_bg"] if idx % 2 == 0 else PALETTE["zebra_bg"]
-        if idx < len(DEFAULT_MUSCLE_GROUPS):
-            ws.cell(row=r, column=2, value=DEFAULT_MUSCLE_GROUPS[idx])
-        if idx < len(DEFAULT_EXERCISES):
-            ws.cell(row=r, column=3, value=DEFAULT_EXERCISES[idx])
-        if idx < len(DEFAULT_CARDIO_TYPES):
-            ws.cell(row=r, column=4, value=DEFAULT_CARDIO_TYPES[idx])
-
-        style_range(ws, f"B{r}:D{r}", bg=bg_l, fg=PALETTE["cloud"], sz=8.5,
-                    align=align_obj("center", "center"),
-                    border=row_border(left_c=PALETTE["thunder"], right_c=PALETTE["hairline"], bot_c=PALETTE["hairline"]))
-        ws.cell(row=r, column=4).border = row_border(right_c=PALETTE["thunder"], bot_c=PALETTE["hairline"])
-
-    ws.merge_cells("B24:D24")
-    ws["B24"] = "Edit B8:D23 to customize dropdowns, or type custom items directly on [01]."
-    style_range(ws, "B24:D24", bg=PALETTE["elev_sub"], fg=PALETTE["spanish"], sz=7.5, italic=True,
-                align=align_obj("center", "center", wrap_text=True),
-                border=box_border(PALETTE["thunder"]))
-
-    # [02] WEEKLY VOLUME BY DAY (B27:D36)
-    make_card_box(ws, 27, 2, 36, 4, bg=PALETTE["shoewax"], border_color=PALETTE["thunder"], top_accent=PALETTE["orange"])
-    ws.merge_cells("B27:D27")
-    ws["B27"] = "[02] WEEKLY DAY-BY-DAY SUMMARY"
-    style_range(ws, "B27:D27", bg=PALETTE["elev_sub"], fg=PALETTE["orange"], sz=8.5, bold=True,
-                align=align_obj("center", "center"),
-                border=row_border(left_c=PALETTE["thunder"], right_c=PALETTE["thunder"], top_c=PALETTE["orange"], bot_c=PALETTE["hairline"]),
-                font_name=HUD_FONT)
-
-    ws["B28"], ws["C28"], ws["D28"] = "DAY", "SETS", "EST. VOLUME"
-    style_range(ws, "B28:D28", bg=PALETTE["elev_sub"], fg=PALETTE["dust"], sz=7.5, bold=True,
-                align=align_obj("center", "center"),
-                border=box_border(PALETTE["hairline"]), font_name=HUD_FONT)
-
-    for idx, (day_name, _, accent_c) in enumerate(DAYS):
-        r = 29 + idx
-        eng_r = 2 + idx
-        bg_s = PALETTE["shoewax"] if idx % 2 == 0 else PALETTE["zebra_bg"]
-        ws.cell(row=r, column=2, value=f'=IF(_Engine!K{eng_r}=1,"✓ {day_name}","{day_name}")')
-        ws.cell(row=r, column=3, value=f"=_Engine!H{eng_r}")
-        ws.cell(row=r, column=4, value=f"=_Engine!J{eng_r}")
-        style_range(ws, f"B{r}:B{r}", bg=bg_s, fg=accent_c, sz=8, bold=True,
-                    align=align_obj("center", "center"),
-                    border=row_border(left_c=PALETTE["thunder"], right_c=PALETTE["hairline"], bot_c=PALETTE["hairline"]), font_name=HUD_FONT)
-        ws.conditional_formatting.add(
-            f"B{r}:B{r}",
-            FormulaRule(formula=[f"_Engine!K{eng_r}=1"], stopIfTrue=True,
-                        fill=fill(PALETTE["choc"]), font=font(8, PALETTE["yellow"], bold=True, family=HUD_FONT)),
-        )
-        style_range(ws, f"C{r}:C{r}", bg=bg_s, fg=PALETTE["cloud"], sz=8.5, bold=True,
-                    align=align_obj("center", "center"),
-                    border=row_border(right_c=PALETTE["hairline"], bot_c=PALETTE["hairline"]), num_fmt="#,##0", font_name=HUD_FONT)
-        style_range(ws, f"D{r}:D{r}", bg=bg_s, fg=PALETTE["orange"], sz=8.5, bold=True,
-                    align=align_obj("center", "center"),
-                    border=row_border(right_c=PALETTE["thunder"], bot_c=PALETTE["hairline"]), num_fmt="#,##0", font_name=HUD_FONT)
-
-    ws["B36"], ws["C36"], ws["D36"] = "WEEK TOTAL", "=_Engine!M5", "=_Engine!M7"
-    style_range(ws, "B36:B36", bg=PALETTE["elev_sub"], fg=PALETTE["yellow"], sz=8, bold=True,
-                align=align_obj("center", "center"),
-                border=row_border(left_c=PALETTE["thunder"], right_c=PALETTE["hairline"], bot_c=PALETTE["thunder"]), font_name=HUD_FONT)
-    style_range(ws, "C36:D36", bg=PALETTE["elev_sub"], fg=PALETTE["yellow"], sz=8.5, bold=True,
-                align=align_obj("center", "center"),
-                border=row_border(right_c=PALETTE["thunder"], bot_c=PALETTE["thunder"]), num_fmt="#,##0", font_name=HUD_FONT)
-
-    # [03] SHORTCUTS & TIPS (F6:G24)
-    make_card_box(ws, 6, 6, 24, 7, bg=PALETTE["shoewax"], border_color=PALETTE["thunder"], top_accent=PALETTE["yellow"])
-    ws.merge_cells("F6:G6")
-    ws["F6"] = "[03] SHORTCUTS & TIPS"
-    style_range(ws, "F6:G6", bg=PALETTE["elev_sub"], fg=PALETTE["yellow"], sz=8.5, bold=True,
-                align=align_obj("center", "center"),
-                border=row_border(left_c=PALETTE["thunder"], right_c=PALETTE["thunder"], top_c=PALETTE["yellow"], bot_c=PALETTE["hairline"]),
-                font_name=HUD_FONT)
-
-    shortcuts = [
-        ("Ctrl + ;",        "Insert Today's Date"),
-        ("Alt + Down",      "Open Exercise Dropdown"),
-        ("1 / x / ✓",       "Check Day Done or PR"),
-        ("40 lb  or  40",   "Both Parse into Volume"),
-        ("WEEK OF (K4)",    "Shifts All 7 Day Dates"),
-        ("Delete",          "Clear Any Workout Well"),
-        ("rest day",        "Auto-Counts as Rest Day"),
-        ("Row 18 ▼",        "Filter / Sort PR Log"),
-        ("Auto-Sync",       "Week Overview Reads Days"),
-    ]
-    for idx, (k_txt, v_txt) in enumerate(shortcuts):
-        r1 = 7 + idx * 2
-        r2 = r1 + 1
-        ws.merge_cells(f"F{r1}:F{r2}")
-        ws.merge_cells(f"G{r1}:G{r2}")
-        ws.cell(row=r1, column=6, value=k_txt)
-        ws.cell(row=r1, column=7, value=v_txt)
-        bot_s = PALETTE["thunder"] if r2 == 24 else PALETTE["hairline"]
-        bg_s = PALETTE["shoewax"] if idx % 2 == 0 else PALETTE["zebra_bg"]
-        style_range(ws, f"F{r1}:F{r2}", bg=bg_s, fg=PALETTE["orange"], sz=8, bold=True,
-                    align=align_obj("center", "center"),
-                    border=row_border(left_c=PALETTE["thunder"], right_c=PALETTE["hairline"], bot_c=bot_s),
-                    font_name=HUD_FONT)
-        style_range(ws, f"G{r1}:G{r2}", bg=bg_s, fg=PALETTE["dust"], sz=8,
-                    align=align_obj("left", "center", indent=1),
-                    border=row_border(right_c=PALETTE["thunder"], bot_c=bot_s))
-
-    # [04] PREFERENCES (I6:K10)
-    make_card_box(ws, 6, 9, 10, 11, bg=PALETTE["shoewax"], border_color=PALETTE["thunder"], top_accent=PALETTE["exub"])
-    ws.merge_cells("I6:K6")
-    ws["I6"] = "[04] WORKOUT PREFERENCES"
-    style_range(ws, "I6:K6", bg=PALETTE["elev_sub"], fg=PALETTE["orange"], sz=8.5, bold=True,
-                align=align_obj("center", "center"),
-                border=row_border(left_c=PALETTE["thunder"], right_c=PALETTE["thunder"], top_c=PALETTE["exub"], bot_c=PALETTE["hairline"]),
-                font_name=HUD_FONT)
-
-    ws["I7"] = "SETTING"
-    ws.merge_cells("J7:K7")
-    ws["J7"] = "VALUE"
-    style_range(ws, "I7:K7", bg=PALETTE["elev_sub"], fg=PALETTE["dust"], sz=7.5, bold=True,
-                align=align_obj("center", "center"),
-                border=box_border(PALETTE["hairline"]), font_name=HUD_FONT)
-
-    ws["I8"] = "Today's Date"
-    ws.merge_cells("J8:K8")
-    ws["J8"] = "=TODAY()"
-    ws["I9"] = "Weight Unit"
-    ws.merge_cells("J9:K9")
-    ws["J9"] = "lb"
-    ws["I10"] = "Weekly Target Days"
-    ws.merge_cells("J10:K10")
-    ws["J10"] = 5
-
-    for r_s, fmt_s in [(8, "yyyy-mm-dd"), (9, None), (10, '0" days"')]:
-        bot_s = PALETTE["thunder"] if r_s == 10 else PALETTE["hairline"]
-        style_range(ws, f"I{r_s}:I{r_s}", bg=PALETTE["shoewax"], fg=PALETTE["dust"], sz=8.5,
-                    align=align_obj("left", "center", indent=1),
-                    border=row_border(left_c=PALETTE["thunder"], bot_c=bot_s))
-        style_range(ws, f"J{r_s}:K{r_s}", bg=PALETTE["input_bg"], fg=PALETTE["orange"] if r_s < 10 else PALETTE["cloud"],
-                    sz=9, bold=True, align=align_obj("center", "center"),
-                    border=row_border(left_c=PALETTE["hairline"], right_c=PALETTE["thunder"], bot_c=bot_s),
-                    num_fmt=fmt_s, font_name=HUD_FONT)
-
-    add_dropdown(ws, "J9", "=_Engine!$AB$2:$AB$3", "Weight Unit", "Choose lb or kg for display labels.")
-
-    # [06] WEEKLY TARGET TRACKER (F27:K36)
-    make_card_box(ws, 27, 6, 36, 11, bg=PALETTE["shoewax"], border_color=PALETTE["thunder"], top_accent=PALETTE["yellow"])
-    ws.merge_cells("F27:K27")
-    ws["F27"] = "[06] WEEKLY GOAL & RECOVERY STATUS"
-    style_range(ws, "F27:K27", bg=PALETTE["elev_sub"], fg=PALETTE["yellow"], sz=8.5, bold=True,
-                align=align_obj("center", "center"),
-                border=row_border(left_c=PALETTE["thunder"], right_c=PALETTE["thunder"], top_c=PALETTE["yellow"], bot_c=PALETTE["hairline"]),
-                font_name=HUD_FONT)
-
-    ws.merge_cells("F28:G28")
-    ws["F28"] = "GOAL METRIC"
-    ws.merge_cells("H28:I28")
-    ws["H28"] = "CURRENT"
-    ws.merge_cells("J28:K28")
-    ws["J28"] = "STATUS / TARGET"
-    style_range(ws, "F28:K28", bg=PALETTE["elev_sub"], fg=PALETTE["dust"], sz=7.5, bold=True,
-                align=align_obj("center", "center"),
-                border=box_border(PALETTE["hairline"]), font_name=HUD_FONT)
-
-    goal_rows = [
-        (29, "Completed Days", "=_Engine!M8", '#,##0" days"', '=IF(_Engine!M8>=J10,"✓ TARGET MET ("&J10&"d)",_Engine!M8&" OF "&_Engine!M2&" PLANNED")'),
-        (30, "Planned Active Days", "=_Engine!M2", '#,##0" days"', '=IF(_Engine!M2>=J10,"✓ SCHEDULE READY ("&J10&"d)","NEED "&(J10-_Engine!M2)&" MORE")'),
-        (31, "Rest & Recovery Days", "=_Engine!M3", '#,##0" days"', '=IF(_Engine!M3>=1,"✓ RECOVERY SCHEDULED","NO REST DAY SET")'),
-        (32, "Avg Sets / Active Day", "=IFERROR(_Engine!M5/_Engine!M2,0)", '0.0" sets"', '="WEEKLY TOTAL: "&_Engine!M5&" sets"'),
-        (33, "Avg Volume / Active Day", "=IFERROR(_Engine!M7/_Engine!M2,0)", "#,##0", '="UNIT: "&J9'),
-        (34, "Cardio Sessions Planned", "=_Engine!M6", '#,##0" entries"', '=IF(_Engine!M6>0,"✓ CARDIO ACTIVE","ADD CARDIO ON [01]")'),
-    ]
-    for rg_i, m_lbl, cur_fml, cur_fmt, st_fml in goal_rows:
-        bg_g = PALETTE["shoewax"] if rg_i % 2 == 1 else PALETTE["zebra_bg"]
-        ws.merge_cells(f"F{rg_i}:G{rg_i}")
-        ws.merge_cells(f"H{rg_i}:I{rg_i}")
-        ws.merge_cells(f"J{rg_i}:K{rg_i}")
-        ws.cell(row=rg_i, column=6, value=m_lbl)
-        ws.cell(row=rg_i, column=8, value=cur_fml)
-        ws.cell(row=rg_i, column=10, value=st_fml)
-        style_range(ws, f"F{rg_i}:G{rg_i}", bg=bg_g, fg=PALETTE["dust"], sz=8.5,
-                    align=align_obj("left", "center", indent=1),
-                    border=row_border(left_c=PALETTE["thunder"], right_c=PALETTE["hairline"], bot_c=PALETTE["hairline"]))
-        style_range(ws, f"H{rg_i}:I{rg_i}", bg=bg_g, fg=PALETTE["orange"], sz=8.5, bold=True,
-                    align=align_obj("center", "center"),
-                    border=row_border(right_c=PALETTE["hairline"], bot_c=PALETTE["hairline"]),
-                    num_fmt=cur_fmt, font_name=HUD_FONT)
-        style_range(ws, f"J{rg_i}:K{rg_i}", bg=bg_g, fg=PALETTE["cloud"], sz=8, bold=True,
-                    align=align_obj("center", "center"),
-                    border=row_border(right_c=PALETTE["thunder"], bot_c=PALETTE["hairline"]),
-                    font_name=HUD_FONT)
-
-    ws.merge_cells("F35:K36")
-    ws["F35"] = '=REPT("■",MIN(7,_Engine!M8))&REPT("□",MAX(0,_Engine!M2-_Engine!M8))&"   WEEKLY COMPLETION: "&TEXT(IFERROR(_Engine!M8/_Engine!M2,0),"0%")'
-    style_range(ws, "F35:K36", bg=PALETTE["elev_sub"], fg=PALETTE["yellow"], sz=9, bold=True,
-                align=align_obj("center", "center"),
-                border=box_border(PALETTE["thunder"]), font_name=HUD_FONT)
-
-    # [05] QUICK START GUIDE (I12:K24)
-    make_card_box(ws, 12, 9, 24, 11, bg=PALETTE["shoewax"], border_color=PALETTE["thunder"], top_accent=PALETTE["orange"])
-    ws.merge_cells("I12:K12")
-    ws["I12"] = "[05] QUICK START GUIDE"
-    style_range(ws, "I12:K12", bg=PALETTE["elev_sub"], fg=PALETTE["orange"], sz=8.5, bold=True,
-                align=align_obj("center", "center"),
-                border=row_border(left_c=PALETTE["thunder"], right_c=PALETTE["thunder"], top_c=PALETTE["orange"], bot_c=PALETTE["hairline"]),
-                font_name=HUD_FONT)
-
-    guide_steps = [
-        ("1. SET YOUR WEEK",      "Edit 'WEEK OF' (K4) on [01] WEEKLY PLANNER. All 7 daily card dates update automatically."),
-        ("2. PLAN & CHECK DONE",  "Fill Muscle Groups & Cardio Focus, then check DONE (✓ / 1 / x) as each day is completed."),
-        ("3. LOG SETS & CARDIO",  "Enter SETS, EXERCISE, WEIGHT, REPS, or TIME. '40 lb', '40lb', '40 kg' & '40' all parse cleanly."),
-        ("4. TRACK ANALYTICS",    "Open [02] LOG & ANALYTICS for your weekly sets chart, muscle split, and 80-row PR log."),
-    ]
-    rg = 13
-    for ttl, body in guide_steps:
-        ws.merge_cells(start_row=rg, start_column=9, end_row=rg, end_column=11)
-        ws.cell(row=rg, column=9, value=ttl)
-        style_range(ws, f"I{rg}:K{rg}", bg=PALETTE["elev_sub"], fg=PALETTE["yellow"], sz=8, bold=True,
-                    align=align_obj("left", "center", indent=1),
-                    border=row_border(left_c=PALETTE["thunder"], right_c=PALETTE["thunder"], bot_c=PALETTE["hairline"]),
-                    font_name=HUD_FONT)
-        rg += 1
-        ws.merge_cells(start_row=rg, start_column=9, end_row=rg + 1, end_column=11)
-        ws.cell(row=rg, column=9, value=body)
-        is_last = (rg + 1) >= 24
-        style_range(ws, f"I{rg}:K{rg+1}", bg=PALETTE["shoewax"], fg=PALETTE["dust"], sz=8,
-                    align=align_obj("left", "center", indent=1, wrap_text=True),
-                    border=row_border(left_c=PALETTE["thunder"], right_c=PALETTE["thunder"],
-                                      bot_c=PALETTE["thunder"] if is_last else PALETTE["hairline"]))
-        rg += 2
+    build_analysis_section(ws)
 
     add_footer_guide(
-        ws, 38, 2, 11,
-        "[GUIDE]  FORMULAS & CHARTS LOCKED SAFE   •   EDIT LIBRARIES (B8:D23) & PREFERENCES (J8:J10) ANYTIME",
+        ws, 67, 2, 28,
+        "[GUIDE]  DARK WELLS = TYPE / PICK DROPDOWN   •   DONE = ✓ / 1 / x   •   WEEK OVERVIEW & ANALYSIS SYNC LIVE   •   EDIT 'WEEK OF' TO SHIFT DATES",
     )
-    protect_sheet(ws, unlocked_ranges=("B8:D23", "J8:K10"), allow_filter=False)
+    protect_sheet(ws, unlocked_ranges=unlocked, allow_filter=False)
 
 
 # ==============================================================================
@@ -1404,21 +1091,8 @@ def build_workbook(output_path="Workout_Planner.xlsx"):
     wb = openpyxl.Workbook()
     default_ws = wb.active
 
-    nav_weekly = [
-        ("Weekly Planner",  "[01] WEEKLY PLANNER",  2,  10),
-        ("Log & Analytics", "[02] LOG & ANALYTICS", 11, 19),
-        ("Library & Setup", "[03] LIBRARY & SETUP", 20, 28),
-    ]
-    nav_10col = [
-        ("Weekly Planner",  "[01] WEEKLY PLANNER",  2,  4),
-        ("Log & Analytics", "[02] LOG & ANALYTICS", 5,  8),
-        ("Library & Setup", "[03] LIBRARY & SETUP", 9,  11),
-    ]
-
     build_engine_sheet(wb)
-    build_weekly_planner_tab(wb, nav_weekly)
-    build_analytics_log_tab(wb, nav_10col)
-    build_library_setup_tab(wb, nav_10col)
+    build_weekly_planner_tab(wb)
 
     wb.remove(default_ws)
     wb.active = 0
