@@ -95,16 +95,21 @@ DEFAULT_EXERCISES = [
     "deadlift", "lat pulldown", "bench press", "bicep curls",
 ]
 
+ANALYSIS_TOP = 4
+ANALYSIS_BOT = 15
+TOP_GRID_ROW = 17
+BOT_GRID_ROW = 42
+
 # Card grid placement on 'Weekly Planner':
 # 4 card slots horizontally, each 6 columns wide (48.5), separated by 1 spacer col (2.0).
 DAY_CARD_POS = {
-    "SUNDAY":    (4,  9),
-    "MONDAY":    (4,  16),
-    "TUESDAY":   (4,  23),
-    "WEDNESDAY": (29, 2),
-    "THURSDAY":  (29, 9),
-    "FRIDAY":    (29, 16),
-    "SATURDAY":  (29, 23),
+    "SUNDAY":    (TOP_GRID_ROW, 9),
+    "MONDAY":    (TOP_GRID_ROW, 16),
+    "TUESDAY":   (TOP_GRID_ROW, 23),
+    "WEDNESDAY": (BOT_GRID_ROW, 2),
+    "THURSDAY":  (BOT_GRID_ROW, 9),
+    "FRIDAY":    (BOT_GRID_ROW, 16),
+    "SATURDAY":  (BOT_GRID_ROW, 23),
 }
 
 
@@ -508,7 +513,7 @@ def build_engine_sheet(wb):
 # WEEKLY PLANNER CARDS (TOP 2x4 GRID)
 # ==============================================================================
 def build_week_overview_card(ws):
-    r0, c0 = 4, 2
+    r0, c0 = TOP_GRID_ROW, 2
     c_end = c0 + 5
 
     ws.merge_cells(start_row=r0, start_column=c0, end_row=r0, end_column=c_end)
@@ -789,11 +794,11 @@ def build_day_card(ws, day_name, day_offset, accent_c, shared_dvs):
 # INTEGRATED ANALYSIS SECTION (4 ALIGNED CARDS ON ROWS 54..65)
 # ==============================================================================
 def build_analysis_section(ws):
-    r_top = 54
-    r_bot = 65
+    r_top = ANALYSIS_TOP
+    r_bot = ANALYSIS_BOT
 
     # ------------------------------------------------------------------
-    # ANALYSIS CARD 1 (B54:G65): [ WEEKLY SNAPSHOT ]
+    # ANALYSIS CARD 1 (B4:G15): [ WEEKLY SNAPSHOT ]
     # ------------------------------------------------------------------
     make_card_box(ws, r_top, 2, r_bot, 7, bg=PALETTE["shoewax"], border_color=PALETTE["thunder"], top_accent=PALETTE["exub"])
     ws.merge_cells(f"B{r_top}:G{r_top}")
@@ -803,28 +808,30 @@ def build_analysis_section(ws):
                 border=row_border(left_c=PALETTE["thunder"], right_c=PALETTE["thunder"], top_c=PALETTE["exub"], bot_c=PALETTE["hairline"]),
                 font_name=HUD_FONT)
 
-    ws.merge_cells("B55:G55")
-    ws["B55"] = "=IFERROR(_Engine!M8/_Engine!M2,0)"
-    style_range(ws, "B55:G55", bg=PALETTE["shoewax"], fg=PALETTE["cloud"], sz=13.5, bold=True,
+    r_pct = r_top + 1
+    r_bar = r_top + 2
+    ws.merge_cells(f"B{r_pct}:G{r_pct}")
+    ws[f"B{r_pct}"] = "=IFERROR(_Engine!M8/_Engine!M2,0)"
+    style_range(ws, f"B{r_pct}:G{r_pct}", bg=PALETTE["shoewax"], fg=PALETTE["cloud"], sz=13.5, bold=True,
                 align=align_obj("center", "center"), num_fmt="0%", font_name=HUD_FONT)
 
-    ws.merge_cells("B56:G56")
-    ws["B56"] = '="DONE "&_Engine!M8&"/"&_Engine!M2&"  "&REPT("■",MIN(7,_Engine!M8))&REPT("□",MAX(0,_Engine!M2-_Engine!M8))'
-    style_range(ws, "B56:G56", bg=PALETTE["shoewax"], fg=PALETTE["orange"], sz=8.5, bold=True,
+    ws.merge_cells(f"B{r_bar}:G{r_bar}")
+    ws[f"B{r_bar}"] = '="DONE "&_Engine!M8&"/"&_Engine!M2&"  "&REPT("■",MIN(7,_Engine!M8))&REPT("□",MAX(0,_Engine!M2-_Engine!M8))'
+    style_range(ws, f"B{r_bar}:G{r_bar}", bg=PALETTE["shoewax"], fg=PALETTE["orange"], sz=8.5, bold=True,
                 align=align_obj("center", "center"),
                 border=row_border(left_c=PALETTE["thunder"], right_c=PALETTE["thunder"], bot_c=PALETTE["hairline"]),
                 font_name=HUD_FONT)
 
     snap_kpis = [
-        (57, "PLANNED WORKOUT DAYS", "=_Engine!M2", '0" / 7d"', PALETTE["cloud"]),
-        (58, "COMPLETED DAYS",       "=_Engine!M8", '0" days"', PALETTE["yellow"]),
-        (59, "REST & RECOVERY DAYS", "=_Engine!M3", '0" days"', PALETTE["dust"]),
-        (60, "STRENGTH EXERCISES",   "=_Engine!M4", "#,##0",     PALETTE["orange"]),
-        (61, "TOTAL STRENGTH SETS",  "=_Engine!M5", "#,##0",     PALETTE["yellow"]),
-        (62, "CARDIO ENTRIES",       "=_Engine!M6", "#,##0",     PALETTE["orange"]),
-        (63, "AVG SETS / DAY",       "=IFERROR(_Engine!M5/_Engine!M2,0)", "0.0", PALETTE["dust"]),
-        (64, "AVG VOLUME / DAY",     "=IFERROR(_Engine!M7/_Engine!M2,0)", "#,##0", PALETTE["dust"]),
-        (65, "EST. WEEKLY VOLUME",   "=_Engine!M7", "#,##0",     PALETTE["cloud"]),
+        (r_top + 3,  "PLANNED WORKOUT DAYS", "=_Engine!M2", '0" / 7d"', PALETTE["cloud"]),
+        (r_top + 4,  "COMPLETED DAYS",       "=_Engine!M8", '0" days"', PALETTE["yellow"]),
+        (r_top + 5,  "REST & RECOVERY DAYS", "=_Engine!M3", '0" days"', PALETTE["dust"]),
+        (r_top + 6,  "STRENGTH EXERCISES",   "=_Engine!M4", "#,##0",     PALETTE["orange"]),
+        (r_top + 7,  "TOTAL STRENGTH SETS",  "=_Engine!M5", "#,##0",     PALETTE["yellow"]),
+        (r_top + 8,  "CARDIO ENTRIES",       "=_Engine!M6", "#,##0",     PALETTE["orange"]),
+        (r_top + 9,  "AVG SETS / DAY",       "=IFERROR(_Engine!M5/_Engine!M2,0)", "0.0", PALETTE["dust"]),
+        (r_top + 10, "AVG VOLUME / DAY",     "=IFERROR(_Engine!M7/_Engine!M2,0)", "#,##0", PALETTE["dust"]),
+        (r_top + 11, "EST. WEEKLY VOLUME",   "=_Engine!M7", "#,##0",     PALETTE["cloud"]),
     ]
     for r, lbl, fml, fmt, fg_c in snap_kpis:
         ws.merge_cells(f"B{r}:E{r}")
@@ -841,7 +848,7 @@ def build_analysis_section(ws):
                     border=row_border(right_c=PALETTE["thunder"], bot_c=bot_c), num_fmt=fmt, font_name=HUD_FONT)
 
     # ------------------------------------------------------------------
-    # ANALYSIS CARD 2 (I54:N65): [ DAY-BY-DAY ANALYSIS ]
+    # ANALYSIS CARD 2 (I4:N15): [ DAY-BY-DAY ANALYSIS ]
     # ------------------------------------------------------------------
     make_card_box(ws, r_top, 9, r_bot, 14, bg=PALETTE["shoewax"], border_color=PALETTE["thunder"], top_accent=PALETTE["orange"])
     ws.merge_cells(f"I{r_top}:N{r_top}")
@@ -851,18 +858,19 @@ def build_analysis_section(ws):
                 border=row_border(left_c=PALETTE["thunder"], right_c=PALETTE["thunder"], top_c=PALETTE["orange"], bot_c=PALETTE["hairline"]),
                 font_name=HUD_FONT)
 
-    ws.merge_cells("I55:J55")
-    ws["I55"] = "DAY"
-    ws["K55"] = "SETS"
-    ws["L55"] = "CARDIO"
-    ws.merge_cells("M55:N55")
-    ws["M55"] = "EST. VOL"
-    style_range(ws, "I55:N55", bg=PALETTE["elev_sub"], fg=PALETTE["dust"], sz=7.5, bold=True,
+    r_sub = r_top + 1
+    ws.merge_cells(f"I{r_sub}:J{r_sub}")
+    ws[f"I{r_sub}"] = "DAY"
+    ws[f"K{r_sub}"] = "SETS"
+    ws[f"L{r_sub}"] = "CARDIO"
+    ws.merge_cells(f"M{r_sub}:N{r_sub}")
+    ws[f"M{r_sub}"] = "EST. VOL"
+    style_range(ws, f"I{r_sub}:N{r_sub}", bg=PALETTE["elev_sub"], fg=PALETTE["dust"], sz=7.5, bold=True,
                 align=align_obj("center", "center"),
                 border=box_border(PALETTE["hairline"]), font_name=HUD_FONT)
 
     for idx, (day_name, _, accent_c) in enumerate(DAYS):
-        r = 56 + idx
+        r = r_top + 2 + idx
         eng_r = 2 + idx
         bg_d = PALETTE["shoewax"] if idx % 2 == 0 else PALETTE["zebra_bg"]
         ws.merge_cells(f"I{r}:J{r}")
@@ -890,40 +898,40 @@ def build_analysis_section(ws):
                     align=align_obj("center", "center"),
                     border=row_border(right_c=PALETTE["thunder"], bot_c=PALETTE["hairline"]), num_fmt="#,##0", font_name=HUD_FONT)
 
-    # Row 63: Week Total
-    ws.merge_cells("I63:J63")
-    ws.merge_cells("M63:N63")
-    ws["I63"], ws["K63"], ws["L63"], ws["M63"] = "WEEK TOTAL", "=_Engine!M5", "=_Engine!M6", "=_Engine!M7"
-    style_range(ws, "I63:J63", bg=PALETTE["elev_sub"], fg=PALETTE["yellow"], sz=8, bold=True,
+    r_tot = r_top + 9
+    ws.merge_cells(f"I{r_tot}:J{r_tot}")
+    ws.merge_cells(f"M{r_tot}:N{r_tot}")
+    ws[f"I{r_tot}"], ws[f"K{r_tot}"], ws[f"L{r_tot}"], ws[f"M{r_tot}"] = "WEEK TOTAL", "=_Engine!M5", "=_Engine!M6", "=_Engine!M7"
+    style_range(ws, f"I{r_tot}:J{r_tot}", bg=PALETTE["elev_sub"], fg=PALETTE["yellow"], sz=8, bold=True,
                 align=align_obj("center", "center"),
                 border=row_border(left_c=PALETTE["thunder"], right_c=PALETTE["hairline"], bot_c=PALETTE["hairline"]), font_name=HUD_FONT)
-    style_range(ws, "K63:L63", bg=PALETTE["elev_sub"], fg=PALETTE["yellow"], sz=8.5, bold=True,
+    style_range(ws, f"K{r_tot}:L{r_tot}", bg=PALETTE["elev_sub"], fg=PALETTE["yellow"], sz=8.5, bold=True,
                 align=align_obj("center", "center"),
                 border=row_border(right_c=PALETTE["hairline"], bot_c=PALETTE["hairline"]), num_fmt="#,##0", font_name=HUD_FONT)
-    style_range(ws, "M63:N63", bg=PALETTE["elev_sub"], fg=PALETTE["yellow"], sz=8.5, bold=True,
+    style_range(ws, f"M{r_tot}:N{r_tot}", bg=PALETTE["elev_sub"], fg=PALETTE["yellow"], sz=8.5, bold=True,
                 align=align_obj("center", "center"),
                 border=row_border(right_c=PALETTE["thunder"], bot_c=PALETTE["hairline"]), num_fmt="#,##0", font_name=HUD_FONT)
 
-    # Rows 64..65: Unit readout + Live Status note
-    ws.merge_cells("I64:L64")
-    ws.merge_cells("M64:N64")
-    ws["I64"] = "WEIGHT UNIT"
-    ws["M64"] = "=P2"
-    style_range(ws, "I64:L64", bg=PALETTE["shoewax"], fg=PALETTE["spanish"], sz=8, bold=True,
+    r_unit = r_top + 10
+    ws.merge_cells(f"I{r_unit}:L{r_unit}")
+    ws.merge_cells(f"M{r_unit}:N{r_unit}")
+    ws[f"I{r_unit}"] = "WEIGHT UNIT"
+    ws[f"M{r_unit}"] = "=P2"
+    style_range(ws, f"I{r_unit}:L{r_unit}", bg=PALETTE["shoewax"], fg=PALETTE["spanish"], sz=8, bold=True,
                 align=align_obj("left", "center", indent=1),
                 border=row_border(left_c=PALETTE["thunder"], right_c=PALETTE["hairline"], bot_c=PALETTE["hairline"]), font_name=HUD_FONT)
-    style_range(ws, "M64:N64", bg=PALETTE["shoewax"], fg=PALETTE["orange"], sz=8.5, bold=True,
+    style_range(ws, f"M{r_unit}:N{r_unit}", bg=PALETTE["shoewax"], fg=PALETTE["orange"], sz=8.5, bold=True,
                 align=align_obj("center", "center"),
                 border=row_border(right_c=PALETTE["thunder"], bot_c=PALETTE["hairline"]), font_name=HUD_FONT)
 
-    ws.merge_cells("I65:N65")
-    ws["I65"] = '=IF(_Engine!M2=0,"ADD EXERCISES ABOVE TO POPULATE ANALYSIS",IF(_Engine!M8=_Engine!M2,"✓ ALL PLANNED WORKOUTS COMPLETED","REMAINING ACTIVE DAYS: "&MAX(0,_Engine!M2-_Engine!M8)))'
-    style_range(ws, "I65:N65", bg=PALETTE["elev_sub"], fg=PALETTE["dust"], sz=7.5, bold=True,
+    ws.merge_cells(f"I{r_bot}:N{r_bot}")
+    ws[f"I{r_bot}"] = '=IF(_Engine!M2=0,"ADD EXERCISES BELOW TO POPULATE ANALYSIS",IF(_Engine!M8=_Engine!M2,"✓ ALL PLANNED WORKOUTS COMPLETED","REMAINING ACTIVE DAYS: "&MAX(0,_Engine!M2-_Engine!M8)))'
+    style_range(ws, f"I{r_bot}:N{r_bot}", bg=PALETTE["elev_sub"], fg=PALETTE["dust"], sz=7.5, bold=True,
                 align=align_obj("center", "center"),
                 border=row_border(left_c=PALETTE["thunder"], right_c=PALETTE["thunder"], bot_c=PALETTE["thunder"]), font_name=HUD_FONT)
 
     # ------------------------------------------------------------------
-    # ANALYSIS CARD 3 (P54:U65): [ SETS & CARDIO BY DAY ]
+    # ANALYSIS CARD 3 (P4:U15): [ SETS & CARDIO BY DAY ]
     # ------------------------------------------------------------------
     make_card_box(ws, r_top, 16, r_bot, 21, bg=PALETTE["shoewax"], border_color=PALETTE["thunder"], top_accent=PALETTE["yellow"])
     ws.merge_cells(f"P{r_top}:U{r_top}")
@@ -947,10 +955,10 @@ def build_analysis_section(ws):
         bar.series[0].graphicalProperties.line.noFill = True
         bar.series[1].graphicalProperties.solidFill = PALETTE["yellow"]
         bar.series[1].graphicalProperties.line.noFill = True
-    anchor_chart(ws, bar, 16, 55, 21, 65)
+    anchor_chart(ws, bar, 16, r_top + 1, 21, r_bot)
 
     # ------------------------------------------------------------------
-    # ANALYSIS CARD 4 (W54:AB65): [ MUSCLE FOCUS SPLIT ]
+    # ANALYSIS CARD 4 (W4:AB15): [ MUSCLE FOCUS SPLIT ]
     # ------------------------------------------------------------------
     make_card_box(ws, r_top, 23, r_bot, 28, bg=PALETTE["shoewax"], border_color=PALETTE["thunder"], top_accent=PALETTE["exub"])
     ws.merge_cells(f"W{r_top}:AB{r_top}")
@@ -986,7 +994,7 @@ def build_analysis_section(ws):
     dark_lbl.txPr = rich_text_props(PALETTE["chaos"], size_pt=7.5, bold=True)
     empty_lbl = DataLabel(idx=5, showPercent=False, showVal=False, showCatName=False, showSerName=False, showLegendKey=False)
     don.series[0].dLbls.dLbl = [dark_lbl, empty_lbl]
-    anchor_chart(ws, don, 23, 55, 28, 65)
+    anchor_chart(ws, don, 23, r_top + 1, 28, r_bot)
 
 
 # ==============================================================================
@@ -1053,14 +1061,14 @@ def build_weekly_planner_tab(wb):
                 border=box_border(PALETTE["hairline"]), font_name=HUD_FONT)
 
     ws.row_dimensions[3].height = 7
-    for r in range(4, 28):
-        ws.row_dimensions[r].height = 17.0
-    ws.row_dimensions[28].height = 7
-    for r in range(29, 53):
-        ws.row_dimensions[r].height = 17.0
-    ws.row_dimensions[53].height = 8
-    for r in range(54, 66):
+    for r in range(ANALYSIS_TOP, ANALYSIS_BOT + 1):
         ws.row_dimensions[r].height = 18.5
+    ws.row_dimensions[16].height = 8
+    for r in range(TOP_GRID_ROW, TOP_GRID_ROW + 24):
+        ws.row_dimensions[r].height = 17.0
+    ws.row_dimensions[TOP_GRID_ROW + 24].height = 7
+    for r in range(BOT_GRID_ROW, BOT_GRID_ROW + 24):
+        ws.row_dimensions[r].height = 17.0
     ws.row_dimensions[66].height = 6
 
     shared_dvs = {
@@ -1070,12 +1078,11 @@ def build_weekly_planner_tab(wb):
         "cardio": make_dropdown(ws, "=_Engine!$AE$2:$AE$11", "Cardio", "Pick a cardio type or type your own.", allow_custom=True),
     }
 
+    build_analysis_section(ws)
     build_week_overview_card(ws)
     unlocked = ["K2:M2", "P2"]
     for day_name, day_offset, accent_c in DAYS:
         unlocked.extend(build_day_card(ws, day_name, day_offset, accent_c, shared_dvs))
-
-    build_analysis_section(ws)
 
     add_footer_guide(
         ws, 67, 2, 28,
