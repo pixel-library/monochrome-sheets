@@ -8,8 +8,10 @@ Easy-to-Use 4-Tab Architecture (Identical 144.0 Width, Horizon.xlsx Dark Theme):
   4. [04] ARCHIVE           — 150-row Semester Archive matching [01] B:K columns + dropdowns
 """
 
+import datetime
 from functools import lru_cache
 import openpyxl
+from openpyxl.comments import Comment
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side, Protection
 from openpyxl.utils import get_column_letter
 from openpyxl.formatting.rule import FormulaRule, CellIsRule
@@ -73,6 +75,16 @@ TYPES_LIST = [
 STATUSES_LIST = ["Not Started", "In Progress", "Pending", "Completed"]
 PRIORITIES_LIST = ["High", "Medium", "Low"]
 UPCOMING_WINDOWS = ["All Open", "Next 7 Days", "Next 14 Days", "Next 30 Days", "Overdue"]
+MONTHS_LIST = [
+    "January", "February", "March", "April", "May", "June",
+    "July", "August", "September", "October", "November", "December",
+]
+YEARS_LIST = [str(y) for y in range(2025, 2033)]
+
+
+def inline_list(items):
+    """Format a Python sequence as an Excel/Google Sheets inline DataValidation list."""
+    return '"' + ",".join(str(x) for x in items) + '"'
 
 
 # ==============================================================================
@@ -308,12 +320,34 @@ def add_footer_guide(
 
 
 def add_tip(ws, cell_range, title, message):
-    dv = DataValidation(allow_blank=True)
-    dv.showInputMessage = True
-    dv.promptTitle = title
-    dv.prompt = message
+    """Attach a hover-only Cell Comment/Note to the top-left cell (avoids empty type=None DataValidation)."""
+    top_left = cell_range.split(":")[0]
+    cmt = Comment(f"{title}\n{message}", "Horizon")
+    cmt.width = 240
+    cmt.height = 72
+    ws[top_left].comment = cmt
+
+
+def add_date_picker(ws, sqref, title=None, message=None):
+    """Attach Date DataValidation so Google Sheets enables the double-click calendar date picker."""
+    dv = DataValidation(
+        type="date",
+        operator="between",
+        formula1="36526",
+        formula2="73050",
+        allow_blank=True,
+        errorStyle="information",
+        showErrorMessage=False,
+    )
+    if title or message:
+        dv.showInputMessage = True
+        dv.promptTitle = title or ""
+        dv.prompt = message or ""
     ws.add_data_validation(dv)
-    dv.add(cell_range)
+    dv.add(sqref)
+    if title and message:
+        add_tip(ws, sqref, title, message)
+    return dv
 
 
 def add_dropdown(ws, sqref, formula1, title=None, prompt=None, allow_custom=False):
@@ -331,7 +365,7 @@ def add_dropdown(ws, sqref, formula1, title=None, prompt=None, allow_custom=Fals
 
 
 def attach_check_ux(ws, cell_range, top_left_cell, checked_fill=PALETTE["exub"], checked_fg=PALETTE["cloud"], font_sz=8.5):
-    dv = DataValidation(type="list", formula1="=_Engine!$AA$2:$AA$2", allow_blank=True)
+    dv = DataValidation(type="list", formula1='"✓"', allow_blank=True)
     dv.showDropDown = False
     dv.errorStyle = "information"
     dv.showErrorMessage = False
@@ -382,13 +416,13 @@ def apply_assignment_table_validations(ws, start_row, end_row):
                  "Select Subject", "Click ▼ to pick a Subject Name, or type any Subject directly.", allow_custom=True)
     add_dropdown(ws, f"F{start_row}:F{end_row}", "='Courses & Setup'!$F$28:$F$37",
                  "Select Type", "Click ▼ to pick Assignment, Exam, Quiz, Project, etc., or type your own.", allow_custom=True)
-    add_dropdown(ws, f"I{start_row}:I{end_row}", "='Courses & Setup'!$G$28:$G$31",
+    add_dropdown(ws, f"I{start_row}:I{end_row}", inline_list(STATUSES_LIST),
                  "Select Status", "Click ▼ to choose: Not Started, In Progress, Pending, or Completed.")
-    add_dropdown(ws, f"J{start_row}:J{end_row}", "='Courses & Setup'!$H$28:$H$30",
+    add_dropdown(ws, f"J{start_row}:J{end_row}", inline_list(PRIORITIES_LIST),
                  "Select Priority", "Click ▼ to choose priority: High, Medium, or Low.")
 
     add_tip(ws, f"E{start_row}:E{end_row}", "Assignment Name", "Type the assignment title (e.g. Lab 2, Midterm Exam).")
-    add_tip(ws, f"G{start_row}:G{end_row}", "Due Date", "Type YYYY-MM-DD (or press Ctrl+; for Today). Auto-syncs to [02] CALENDAR.")
+    add_date_picker(ws, f"G{start_row}:G{end_row}", "Due Date", "Double-click for date picker or type YYYY-MM-DD (Ctrl+; for Today). Auto-syncs to [02] CALENDAR.")
     add_tip(ws, f"K{start_row}:K{end_row}", "Notes", "Optional: room number, submission link, or study notes.")
 
     for val, bg_c, fg_c in [
@@ -663,9 +697,9 @@ def build_assignment_tracker(wb, nav_spans):
                 align=Alignment(horizontal="center", vertical="center"),
                 border=box_border(PALETTE["exub"]), font_name=HUD_FONT)
 
-    add_dropdown(ws, "H8", "=_Engine!$AE$1:$AE$4", "Filter Priority", "Pick All, High, Medium, or Low to filter the queue below.")
-    add_dropdown(ws, "I8", "=_Engine!$AB$2:$AB$6", "Filter Time Window", "Pick All Open, Next 7/14/30 Days, or Overdue.")
-    add_dropdown(ws, "J8", "=_Engine!$AD$1:$AD$17", "Filter Subject", "Pick All or choose a Subject from [03] COURSES & SETUP.", allow_custom=True)
+    add_dropdown(ws, "H8", inline_list(["All"] + PRIORITIES_LIST), "Filter Priority", "Pick All, High, Medium, or Low to filter the queue below.")
+    add_dropdown(ws, "I8", inline_list(UPCOMING_WINDOWS), "Filter Time Window", "Pick All Open, Next 7/14/30 Days, or Overdue.")
+    add_dropdown(ws, "J8", f"='Courses & Setup'!$C${COURSE_START}:$C${COURSE_END}", "Filter Subject", "Pick a Subject from [03] COURSES & SETUP, or type All / press Del for all.", allow_custom=True)
 
     # Row 9 queue headers + Rows 10..14 top 5 matching tasks
     for c_i, h_t in [(8, "DUE"), (9, "LEFT"), (10, "PRIORITY"), (11, "SUBJECT & ASSIGNMENT")]:
@@ -854,14 +888,16 @@ def build_calendar_tab(wb, nav_spans):
     style_range(ws, "B4:N4", bg=PALETTE["shoewax"], fg=PALETTE["cloud"], sz=10.5, bold=True,
                 align=Alignment(horizontal="left", vertical="center", indent=1), font_name=HUD_FONT)
 
+    today_dt = datetime.date.today()
     ws.row_dimensions[5].height = 22
     ws["B5"] = "MONTH:"
-    ws["C5"] = "=TEXT('Courses & Setup'!$K$8,\"mmmm\")"
+    ws["C5"] = today_dt.strftime("%B")
     ws["D5"] = "YEAR:"
-    ws["E5"] = "=YEAR('Courses & Setup'!$K$8)"
+    ws["E5"] = today_dt.year
     ws["F5"] = "DUE MONTH:"
-    ws["G5"] = f'=COUNTIFS(\'Assignment Tracker\'!$G${DATA_START}:$G${DATA_END},">="&DATE(E5,MONTH(DATEVALUE(C5&" 1")),1),\'Assignment Tracker\'!$G${DATA_START}:$G${DATA_END},"<"&EDATE(DATE(E5,MONTH(DATEVALUE(C5&" 1")),1),1))'
-    ws["H5"] = f'=SUMPRODUCT(--(\'Assignment Tracker\'!$G${DATA_START}:$G${DATA_END}>=DATE(E5,MONTH(DATEVALUE(C5&" 1")),1)),--(\'Assignment Tracker\'!$G${DATA_START}:$G${DATA_END}<EDATE(DATE(E5,MONTH(DATEVALUE(C5&" 1")),1),1)),--(_Engine!$B${DATA_START}:$B${DATA_END}=1))&" Done"'
+    cal_m_start = 'DATE(VALUE($E$5),MATCH($C$5,_Engine!$AC$2:$AC$13,0),1)'
+    ws["G5"] = f'=COUNTIFS(\'Assignment Tracker\'!$G${DATA_START}:$G${DATA_END},">="&{cal_m_start},\'Assignment Tracker\'!$G${DATA_START}:$G${DATA_END},"<"&EDATE({cal_m_start},1))'
+    ws["H5"] = f'=SUMPRODUCT(--(\'Assignment Tracker\'!$G${DATA_START}:$G${DATA_END}>={cal_m_start}),--(\'Assignment Tracker\'!$G${DATA_START}:$G${DATA_END}<EDATE({cal_m_start},1)),--(_Engine!$B${DATA_START}:$B${DATA_END}=1))&" Done"'
 
     style_range(ws, "B5:B5", bg=PALETTE["elev_sub"], fg=PALETTE["spanish"], sz=8, bold=True,
                 align=Alignment(horizontal="center", vertical="center"), border=box_border(PALETTE["thunder"]), font_name=HUD_FONT)
@@ -878,8 +914,8 @@ def build_calendar_tab(wb, nav_spans):
     style_range(ws, "H5:H5", bg=PALETTE["shoewax"], fg=PALETTE["yellow"], sz=8.5, bold=True,
                 align=Alignment(horizontal="center", vertical="center"), border=box_border(PALETTE["thunder"]), font_name=HUD_FONT)
 
-    add_dropdown(ws, "C5", "=_Engine!$AC$2:$AC$13", "Select Month", "Auto-defaults to current month; pick any month to view.")
-    add_dropdown(ws, "E5", '"2025,2026,2027,2028,2029"', "Select Year", "Auto-defaults to current year; pick any year.", allow_custom=True)
+    add_dropdown(ws, "C5", inline_list(MONTHS_LIST), "Select Month", "Pick any month to view on the calendar.")
+    add_dropdown(ws, "E5", inline_list(YEARS_LIST), "Select Year", "Pick any year to view on the calendar.", allow_custom=True)
 
     ws.row_dimensions[6].height = 8
     ws.row_dimensions[7].height = 22
@@ -891,7 +927,7 @@ def build_calendar_tab(wb, nav_spans):
                               top=side(PALETTE["exub"], "medium"), bottom=side(PALETTE["thunder"])),
                 font_name=HUD_FONT)
 
-    m_start = 'DATE($E$5,MONTH(DATEVALUE($C$5&" 1")),1)'
+    m_start = 'DATE(VALUE($E$5),MATCH($C$5,_Engine!$AC$2:$AC$13,0),1)'
     cal_origin = f'({m_start}-WEEKDAY({m_start})+1)'
     at_crs = f"'Assignment Tracker'!$C${DATA_START}:$C${DATA_END}"
     at_sub = f"'Assignment Tracker'!$D${DATA_START}:$D${DATA_END}"
@@ -1247,6 +1283,7 @@ def build_courses_setup_tab(wb, nav_spans):
 
     ws["J8"], ws["K8"] = "Today's Date", "=TODAY()"
     ws["J9"], ws["K9"] = "Due Soon Alert", 7
+    add_date_picker(ws, "K8", "Today's Date", "Auto-defaults to TODAY(). Type a date (YYYY-MM-DD) to preview another day.")
     style_range(ws, "J8:J8", bg=PALETTE["shoewax"], fg=PALETTE["dust"], sz=8.5,
                 align=Alignment(horizontal="left", vertical="center", indent=1),
                 border=row_border(left_c=PALETTE["thunder"], bot_c=PALETTE["hairline"]))

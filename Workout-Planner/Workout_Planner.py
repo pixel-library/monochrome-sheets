@@ -16,6 +16,7 @@ Single-Page Architecture (204.0 Total Width / 200.0 Content Width):
 
 from functools import lru_cache
 import openpyxl
+from openpyxl.comments import Comment
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side, Protection
 from openpyxl.utils import get_column_letter
 from openpyxl.formatting.rule import FormulaRule, CellIsRule
@@ -344,13 +345,40 @@ def add_footer_guide(ws, row_idx, c1, c2, text):
     )
 
 
+def inline_list(items):
+    """Format a Python sequence as an Excel/Google Sheets inline DataValidation list."""
+    return '"' + ",".join(str(x) for x in items) + '"'
+
+
 def add_tip(ws, cell_range, title, message):
-    dv = DataValidation(allow_blank=True)
-    dv.showInputMessage = True
-    dv.promptTitle = title
-    dv.prompt = message
+    """Attach a hover-only Cell Comment/Note to the top-left cell (avoids empty type=None DataValidation)."""
+    top_left = cell_range.split(":")[0]
+    cmt = Comment(f"{title}\n{message}", "Horizon")
+    cmt.width = 240
+    cmt.height = 72
+    ws[top_left].comment = cmt
+
+
+def add_date_picker(ws, sqref, title=None, message=None):
+    """Attach Date DataValidation so Google Sheets recognizes and validates date edits."""
+    dv = DataValidation(
+        type="date",
+        operator="between",
+        formula1="36526",
+        formula2="73050",
+        allow_blank=True,
+        errorStyle="information",
+        showErrorMessage=False,
+    )
+    if title or message:
+        dv.showInputMessage = True
+        dv.promptTitle = title or ""
+        dv.prompt = message or ""
     ws.add_data_validation(dv)
-    dv.add(cell_range)
+    dv.add(sqref)
+    if title and message:
+        add_tip(ws, sqref, title, message)
+    return dv
 
 
 def make_dropdown(ws, formula1, title=None, prompt=None, allow_custom=False):
@@ -367,7 +395,7 @@ def make_dropdown(ws, formula1, title=None, prompt=None, allow_custom=False):
 
 
 def make_check_dv(ws, title="Day Complete", prompt="Pick ✓ from dropdown, or type 1 or x when workout is finished."):
-    dv = DataValidation(type="list", formula1="=_Engine!$AA$2:$AA$2", allow_blank=True)
+    dv = DataValidation(type="list", formula1='"✓"', allow_blank=True)
     dv.showDropDown = False
     dv.errorStyle = "information"
     dv.showErrorMessage = False
@@ -1035,7 +1063,7 @@ def build_weekly_planner_tab(wb):
     style_range(ws, "K2:M2", bg=PALETTE["input_bg"], fg=PALETTE["orange"], sz=8.5, bold=True,
                 align=align_obj("center", "center"),
                 border=box_border(PALETTE["exub"]), num_fmt="yyyy-mm-dd", font_name=HUD_FONT)
-    add_tip(ws, "K2:M2", "Week Start Date", "Defaults to this Sunday. Type any date (YYYY-MM-DD) to shift all 7 day dates automatically.")
+    add_date_picker(ws, "K2", "Week Start Date", "Defaults to this Sunday. Type any date (YYYY-MM-DD) to shift all 7 day dates automatically.")
 
     ws.merge_cells("N2:O2")
     ws["N2"] = "UNIT:"
@@ -1046,7 +1074,7 @@ def build_weekly_planner_tab(wb):
     style_range(ws, "P2", bg=PALETTE["input_bg"], fg=PALETTE["orange"], sz=8.5, bold=True,
                 align=align_obj("center", "center"),
                 border=box_border(PALETTE["hairline"]), font_name=HUD_FONT)
-    dv_unit = make_dropdown(ws, "=_Engine!$AB$2:$AB$3", "Weight Unit", "Pick lb or kg.")
+    dv_unit = make_dropdown(ws, inline_list(["lb", "kg"]), "Weight Unit", "Pick lb or kg.")
     dv_unit.add("P2")
 
     ws.merge_cells("Q2:U2")
@@ -1073,9 +1101,9 @@ def build_weekly_planner_tab(wb):
 
     shared_dvs = {
         "done": make_check_dv(ws, "Day Complete", "Pick ✓ from dropdown, or type 1 or x when workout is finished."),
-        "mg": make_dropdown(ws, "=_Engine!$AC$2:$AC$13", "Muscle Group", "Pick a muscle group or type your own.", allow_custom=True),
-        "str_ex": make_dropdown(ws, "=_Engine!$AD$2:$AD$17", "Exercise", "Pick an exercise or type your own.", allow_custom=True),
-        "cardio": make_dropdown(ws, "=_Engine!$AE$2:$AE$11", "Cardio", "Pick a cardio type or type your own.", allow_custom=True),
+        "mg": make_dropdown(ws, inline_list(DEFAULT_MUSCLE_GROUPS), "Muscle Group", "Pick a muscle group or type your own.", allow_custom=True),
+        "str_ex": make_dropdown(ws, inline_list(DEFAULT_EXERCISES), "Exercise", "Pick an exercise or type your own.", allow_custom=True),
+        "cardio": make_dropdown(ws, inline_list(DEFAULT_CARDIO_TYPES), "Cardio", "Pick a cardio type or type your own.", allow_custom=True),
     }
 
     build_analysis_section(ws)

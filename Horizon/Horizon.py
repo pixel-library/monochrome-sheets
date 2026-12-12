@@ -79,6 +79,74 @@ LIFE_AREAS = [
     ("PERSONAL GROWTH", PALETTE["elev_sub"], PALETTE["cloud"], PALETTE["orange"],  PALETTE["chaos"]),
 ]
 MONTH_ABBRS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+MONTHS_LIST = [
+    "January", "February", "March", "April", "May", "June",
+    "July", "August", "September", "October", "November", "December",
+]
+YEARS_LIST = [str(y) for y in range(2025, 2033)]
+DAYS_LIST = [str(d) for d in range(1, 32)]
+PRIORITIES_LIST = ["Urgent", "High", "Medium", "Low"]
+HABIT_PRIORITIES_LIST = ["High", "Medium", "Low"]
+STATUSES_LIST = ["New", "In Progress", "Review", "On Hold", "Complete"]
+TASK_CATEGORIES_LIST = ["Deep Work", "Health & Fuel", "Operations", "Learning", "Personal", "Admin"]
+BILL_CATEGORIES_LIST = ["Housing", "Utilities", "Subscriptions", "Health", "Living", "Debt", "Other"]
+CURRENCIES_LIST = ["$", "₹", "€", "£", "¥", "A$", "C$", "CHF"]
+GOAL_DAYS_LIST = ["5", "10", "15", "20", "21", "25", "28", "30", "31"]
+TASK_PROG_LIST = ["0%", "25%", "50%", "75%", "100%"]
+OWNER_PRESETS_LIST = ["Me", "Team", "Work", "Home"]
+BEDTIMES_LIST = [
+    "8:00 PM", "8:30 PM", "9:00 PM", "9:30 PM", "10:00 PM", "10:30 PM",
+    "11:00 PM", "11:30 PM", "12:00 AM", "12:30 AM", "1:00 AM", "1:30 AM",
+    "2:00 AM", "2:30 AM", "3:00 AM",
+]
+WAKETIMES_LIST = [
+    "4:00 AM", "4:30 AM", "5:00 AM", "5:30 AM", "6:00 AM", "6:30 AM",
+    "7:00 AM", "7:30 AM", "8:00 AM", "8:30 AM", "9:00 AM", "9:30 AM",
+    "10:00 AM", "10:30 AM", "11:00 AM", "11:30 AM", "12:00 PM",
+]
+EVENT_TIMES_LIST = [
+    "6:00 AM", "7:00 AM", "8:00 AM", "8:30 AM", "9:00 AM", "9:30 AM",
+    "10:00 AM", "10:30 AM", "11:00 AM", "11:30 AM", "12:00 PM", "12:30 PM",
+    "1:00 PM", "1:30 PM", "2:00 PM", "2:30 PM", "3:00 PM", "3:30 PM",
+    "4:00 PM", "4:30 PM", "5:00 PM", "5:30 PM", "6:00 PM", "7:00 PM",
+    "8:00 PM", "9:00 PM", "10:00 PM",
+]
+
+
+def inline_list(items):
+    """Format a Python sequence as an Excel/Google Sheets inline DataValidation list."""
+    return '"' + ",".join(str(x) for x in items) + '"'
+
+
+def add_dropdown(ws, sqref, items_or_formula, allow_blank=True, allow_custom=False):
+    """Attach an inline or range-based list DataValidation compatible with Excel and Google Sheets."""
+    formula1 = inline_list(items_or_formula) if isinstance(items_or_formula, (list, tuple)) else items_or_formula
+    dv = DataValidation(type="list", formula1=formula1, allow_blank=allow_blank)
+    dv.showDropDown = False
+    dv.showInputMessage = False
+    if allow_custom:
+        dv.errorStyle = "information"
+        dv.showErrorMessage = False
+    ws.add_data_validation(dv)
+    dv.add(sqref)
+    return dv
+
+
+def add_date_picker(ws, sqref):
+    """Attach Date DataValidation so Google Sheets enables the double-click calendar date picker."""
+    dv = DataValidation(
+        type="date",
+        operator="between",
+        formula1="36526",
+        formula2="73050",
+        allow_blank=True,
+        errorStyle="information",
+        showErrorMessage=False,
+    )
+    dv.showInputMessage = False
+    ws.add_data_validation(dv)
+    dv.add(sqref)
+    return dv
 
 
 # ==============================================================================
@@ -103,8 +171,10 @@ def task_open_mask(prefix=""):
 
 def attach_check_ux(ws, cell_range, top_left_cell, checked_fill, checked_fg=PALETTE["chaos"], font_sz=8.5, with_dropdown=True):
     if with_dropdown:
-        dv = DataValidation(type="list", formula1="=Telemetry_Engine!$AY$5:$AY$5", allow_blank=True)
+        dv = DataValidation(type="list", formula1='"✓"', allow_blank=True)
         dv.showDropDown = False
+        dv.errorStyle = "information"
+        dv.showErrorMessage = False
         dv.showInputMessage = False
         ws.add_data_validation(dv)
         dv.add(cell_range)
@@ -518,7 +588,7 @@ def build_telemetry_engine(ws):
     ws["A5"] = "Completed Check-ins"
     ws["B5"] = "=SUM('Daily Habit Tracker'!F32:AJ32)"
     ws["A6"] = "Total Goal Sum"
-    ws["B6"] = "=SUM('Daily Habit Tracker'!E16:E30)"
+    ws["B6"] = "=SUM(N85:N99)"
     ws["A7"] = "Possible Elapsed"
     ws["B7"] = "=B2*B4"
     ws["A8"] = "Monthly Completion %"
@@ -594,7 +664,7 @@ def build_telemetry_engine(ws):
         ws.cell(row=r, column=11, value=f'=IF(\'Daily Habit Tracker\'!C{src_r}="",-1,\'Daily Habit Tracker\'!AK{src_r})')
         ws.cell(row=r, column=12, value=f"=K{r}+(20-{rk})*0.00001")
         ws.cell(row=r, column=13, value=f"={count_checked(chr(39)+'Daily Habit Tracker'+chr(39)+'!F'+str(src_r)+':AJ'+str(src_r))}")
-        ws.cell(row=r, column=14, value=f"='Daily Habit Tracker'!E{src_r}")
+        ws.cell(row=r, column=14, value=f'=IF(\'Daily Habit Tracker\'!E{src_r}="",0,IF(ISNUMBER(\'Daily Habit Tracker\'!E{src_r}),\'Daily Habit Tracker\'!E{src_r},IFERROR(VALUE(\'Daily Habit Tracker\'!E{src_r}),0)))')
 
         ws.cell(row=r, column=2, value=rk)
         ws.cell(row=r, column=3, value=f"=LARGE($L$85:$L$99,B{r})")
@@ -619,12 +689,12 @@ def build_telemetry_engine(ws):
     ws.cell(row=12, column=43, value="Complete")
     ws.cell(
         row=12, column=44,
-        value="=SUMPRODUCT(--(('Task Tracker'!$D$13:$D$47<>\"\")*(('Task Tracker'!$B$13:$B$47=TRUE)+('Task Tracker'!$B$13:$B$47=1)+('Task Tracker'!$B$13:$B$47=\"x\")+('Task Tracker'!$B$13:$B$47=\"X\")+('Task Tracker'!$B$13:$B$47=\"✓\")+('Task Tracker'!$G$13:$G$47=\"Complete\")+('Task Tracker'!$M$13:$M$47>=1)>0)))",
+        value="=SUMPRODUCT(--(('Task Tracker'!$D$13:$D$47<>\"\")*(('Task Tracker'!$B$13:$B$47=TRUE)+('Task Tracker'!$B$13:$B$47=1)+('Task Tracker'!$B$13:$B$47=\"x\")+('Task Tracker'!$B$13:$B$47=\"X\")+('Task Tracker'!$B$13:$B$47=\"✓\")+('Task Tracker'!$G$13:$G$47=\"Complete\")+($BZ$13:$BZ$47>=1)>0)))",
     )
     not_done_mask = (
         "(('Task Tracker'!$B$13:$B$47<>TRUE)*('Task Tracker'!$B$13:$B$47<>1)*"
         "('Task Tracker'!$B$13:$B$47<>\"x\")*('Task Tracker'!$B$13:$B$47<>\"X\")*"
-        "('Task Tracker'!$B$13:$B$47<>\"✓\")*('Task Tracker'!$G$13:$G$47<>\"Complete\")*('Task Tracker'!$M$13:$M$47<1))"
+        "('Task Tracker'!$B$13:$B$47<>\"✓\")*('Task Tracker'!$G$13:$G$47<>\"Complete\")*($BZ$13:$BZ$47<1))"
     )
     for idx, s_name in enumerate(["In Progress", "Review", "On Hold", "New"], start=13):
         ws.cell(row=idx, column=43, value=s_name)
@@ -643,7 +713,7 @@ def build_telemetry_engine(ws):
     for r in range(13, 48):
         ws.cell(
             row=r, column=45,
-            value=f'=IF(AND(\'Task Tracker\'!D{r}<>"",\'Task Tracker\'!F{r}="Urgent",NOT({is_checked(f"\'Task Tracker\'!B{r}")}),\'Task Tracker\'!G{r}<>"Complete",N(\'Task Tracker\'!M{r})<1),1,0)',
+            value=f'=IF(AND(\'Task Tracker\'!D{r}<>"",\'Task Tracker\'!F{r}="Urgent",NOT({is_checked(f"\'Task Tracker\'!B{r}")}),\'Task Tracker\'!G{r}<>"Complete",BZ{r}<1),1,0)',
         )
 
     ws["AQ19"] = "Annual Seg"; ws["AR19"] = "Value"
@@ -793,8 +863,12 @@ def build_telemetry_engine(ws):
     ws["BN12"] = "FocusScore"
     ws["BW12"] = "TurnaroundDays"
     ws["BX12"] = "OnTimeFlag"
+    ws["BY12"] = "ProgNumBlank"
+    ws["BZ12"] = "ProgNumZero"
     for idx, r in enumerate(range(13, 48)):
-        done_expr = f"OR({is_checked(f'\'Task Tracker\'!B{r}')},'Task Tracker'!G{r}=\"Complete\",N('Task Tracker'!M{r})>=1)"
+        ws.cell(row=r, column=78, value=f'=IF(\'Task Tracker\'!M{r}="",0,IF(ISNUMBER(\'Task Tracker\'!M{r}),\'Task Tracker\'!M{r},IFERROR(VALUE(\'Task Tracker\'!M{r}),0)))')
+        ws.cell(row=r, column=77, value=f'=IF(\'Task Tracker\'!M{r}="","",BZ{r})')
+        done_expr = f"OR({is_checked(f'\'Task Tracker\'!B{r}')},'Task Tracker'!G{r}=\"Complete\",BZ{r}>=1)"
         open_cond = f'AND(\'Task Tracker\'!D{r}<>"",NOT({done_expr}))'
         ws.cell(row=r, column=63, value=f'=IF(AND({open_cond},\'Task Tracker\'!K{r}<>""),\'Task Tracker\'!K{r},"")')
         due_expr = f'IF(\'Task Tracker\'!K{r}="",1000,100000-\'Task Tracker\'!K{r})'
@@ -1126,7 +1200,7 @@ def build_daily_tracker(ws):
     ws.merge_cells("T4:U4"); ws["T4"] = "DAY:"
     ws["V4"] = 1
     ws.merge_cells("W4:AA4")
-    ws["W4"] = "=DATE(R4,MATCH(O4,Telemetry_Engine!$AT$5:$AT$16,0),MIN(V4,DAY(EOMONTH(DATE(R4,MATCH(O4,Telemetry_Engine!$AT$5:$AT$16,0),1),0))))"
+    ws["W4"] = "=DATE(VALUE(R4),MATCH(O4,Telemetry_Engine!$AT$5:$AT$16,0),MIN(VALUE(V4),DAY(EOMONTH(DATE(VALUE(R4),MATCH(O4,Telemetry_Engine!$AT$5:$AT$16,0),1),0))))"
     ws.merge_cells("AB4:AD4"); ws["AB4"] = "FOCUS:"
     ws.merge_cells("AE4:AM4"); ws["AE4"] = None
 
@@ -1139,15 +1213,9 @@ def build_daily_tracker(ws):
     style_range(ws, "AB4:AD4", bg=PALETTE["shoewax"], fg=PALETTE["spanish"], sz=8, bold=True, align=Alignment(horizontal="right", vertical="center"), font_name=HUD_FONT)
     style_range(ws, "AE4:AM4", bg=PALETTE["input_bg"], fg=PALETTE["cloud"], sz=9, bold=True, align=Alignment(horizontal="left", vertical="center", indent=1), border=box_border(PALETTE["dull"]))
 
-    dv_mon = DataValidation(type="list", formula1="=Telemetry_Engine!$AT$5:$AT$16", allow_blank=False)
-    dv_mon.showInputMessage = False
-    dv_yr = DataValidation(type="list", formula1="=Telemetry_Engine!$BB$5:$BB$12", allow_blank=False)
-    dv_yr.showInputMessage = False
-    dv_day = DataValidation(type="list", formula1="=Telemetry_Engine!$CF$5:$CF$35", allow_blank=False)
-    dv_day.showInputMessage = False
-    ws.add_data_validation(dv_mon); dv_mon.add("O4")
-    ws.add_data_validation(dv_yr); dv_yr.add("R4")
-    ws.add_data_validation(dv_day); dv_day.add("V4")
+    add_dropdown(ws, "O4", MONTHS_LIST, allow_blank=False)
+    add_dropdown(ws, "R4", YEARS_LIST, allow_blank=False, allow_custom=True)
+    add_dropdown(ws, "V4", DAYS_LIST, allow_blank=False)
     add_tip(ws, "O4", "1. Select Month", "Pick month (January–December).")
     add_tip(ws, "R4", "2. Select Year", "Pick tracking year (2025–2032).")
     add_tip(ws, "V4", "3. Select Start Day", "Pick start day (1–31). Default is 1.")
@@ -1277,6 +1345,7 @@ def build_daily_tracker(ws):
         c_pri.alignment = Alignment(horizontal="center", vertical="center"); c_pri.border = row_border(bot_c=bot_c)
 
         c_gl = ws.cell(row=r, column=5, value=None)
+        c_gl.number_format = "0"
         c_gl.fill = fill(inp_bg); c_gl.font = font(8.5, PALETTE["dust"], bold=True, family=HUD_FONT)
         c_gl.alignment = Alignment(horizontal="center", vertical="center"); c_gl.border = row_border(right_c=PALETTE["thunder"], bot_c=bot_c)
 
@@ -1285,9 +1354,10 @@ def build_daily_tracker(ws):
             cell.fill = fill(chk_bg_idle); cell.font = font(8.5, PALETTE["cloud"], bold=True)
             cell.alignment = Alignment(horizontal="center", vertical="center"); cell.border = box_border(PALETTE["hairline"])
 
+        goal_num = f'Telemetry_Engine!$N${85 + idx}'
         c_pct = ws.cell(
             row=r, column=37,
-            value=f'=IF(C{r}="","—",IF(E{r}>0,MIN(1,{count_checked(f"F{r}:AJ{r}")}/E{r}),IF(Telemetry_Engine!$B$4=0,0,{count_checked(f"F{r}:AJ{r}")}/Telemetry_Engine!$B$4)))',
+            value=f'=IF(C{r}="","—",IF({goal_num}>0,MIN(1,{count_checked(f"F{r}:AJ{r}")}/{goal_num}),IF(Telemetry_Engine!$B$4=0,0,{count_checked(f"F{r}:AJ{r}")}/Telemetry_Engine!$B$4)))',
         )
         c_pct.number_format = "0%"; c_pct.fill = fill(row_bg); c_pct.font = font(8.5, PALETTE["cloud"], bold=True, family=HUD_FONT)
         c_pct.alignment = Alignment(horizontal="center", vertical="center"); c_pct.border = row_border(left_c=PALETTE["thunder"], bot_c=bot_c)
@@ -1300,18 +1370,14 @@ def build_daily_tracker(ws):
         c_bst.number_format = "0"; c_bst.fill = fill(row_bg); c_bst.font = font(8.5, PALETTE["spanish"], bold=True, family=HUD_FONT)
         c_bst.alignment = Alignment(horizontal="center", vertical="center"); c_bst.border = row_border(left_c=PALETTE["hairline"], right_c=PALETTE["thunder"], bot_c=bot_c)
 
-    dv_hpri = DataValidation(type="list", formula1="=Telemetry_Engine!$BC$5:$BC$7", allow_blank=True)
-    dv_hpri.showInputMessage = False
-    ws.add_data_validation(dv_hpri); dv_hpri.add("D16:D30")
+    add_dropdown(ws, "D16:D30", HABIT_PRIORITIES_LIST, allow_blank=True)
     add_tip(ws, "C16:C30", "Daily Habit Name", "Type a daily habit (e.g. Read 20 mins), then set Goal & log 1 / x daily.")
     add_tip(ws, "D16:D30", "Habit Priority", "Optional: High, Medium, or Low.")
     ws.conditional_formatting.add("D16:D30", CellIsRule(operator="equal", formula=['"High"'],   stopIfTrue=True, fill=fill(PALETTE["crimson"]), font=font(8, PALETTE["cloud"], bold=True)))
     ws.conditional_formatting.add("D16:D30", CellIsRule(operator="equal", formula=['"Medium"'], stopIfTrue=True, fill=fill(PALETTE["orange"]),  font=font(8, PALETTE["chaos"], bold=True)))
     ws.conditional_formatting.add("D16:D30", CellIsRule(operator="equal", formula=['"Low"'],    stopIfTrue=True, fill=fill(PALETTE["copper"]),  font=font(8, PALETTE["cloud"], bold=True)))
 
-    dv_goal = DataValidation(type="list", formula1="=Telemetry_Engine!$BG$5:$BG$13", allow_blank=True, errorStyle="information")
-    dv_goal.showErrorMessage = False; dv_goal.showInputMessage = False
-    ws.add_data_validation(dv_goal); dv_goal.add("E16:E30")
+    add_dropdown(ws, "E16:E30", GOAL_DAYS_LIST, allow_blank=True, allow_custom=True)
     add_tip(ws, "E16:E30", "Monthly Target Days", "Pick a preset (5–31) or type any day count.")
 
     for _, c1, c2, _, _, chk_bg, chk_fg in week_defs:
@@ -1327,7 +1393,7 @@ def build_daily_tracker(ws):
     ws.conditional_formatting.add("AK16:AM30", CellIsRule(operator="equal", formula=['"—"'], stopIfTrue=True, font=font(8.5, PALETTE["thunder"], family=HUD_FONT)))
     ws.conditional_formatting.add(
         "AK16:AK30",
-        FormulaRule(formula=[f'AND($E16>0,{count_checked("F16:AJ16")}>=$E16)'], stopIfTrue=True, fill=fill(PALETTE["yellow"]), font=font(8.5, PALETTE["chaos"], bold=True, family=HUD_FONT)),
+        FormulaRule(formula=[f'AND(Telemetry_Engine!$N85>0,{count_checked("F16:AJ16")}>=Telemetry_Engine!$N85)'], stopIfTrue=True, fill=fill(PALETTE["yellow"]), font=font(8.5, PALETTE["chaos"], bold=True, family=HUD_FONT)),
     )
     add_percent_tier_cf(ws, "AK16:AK30", font_sz=8.5)
     add_tip(ws, "AK16:AM30", "Auto-Calculated Stats", "Updates automatically from your daily 1 / x check-ins. Do not type here.")
@@ -1532,14 +1598,12 @@ def build_sleep_log(ws):
         c_tot.number_format = '0.0" h"'; c_tot.fill = fill(PALETTE["shoewax"]); c_tot.font = font(8.5, PALETTE["cloud"], bold=True, family=HUD_FONT)
         c_tot.alignment = Alignment(horizontal="center", vertical="center"); c_tot.border = row_border(left_c=PALETTE["thunder"], right_c=PALETTE["thunder"], bot_c=bot_c)
 
-    dv_bed = DataValidation(type="list", formula1="=Telemetry_Engine!$AZ$5:$AZ$19", allow_blank=True, errorStyle="information")
-    dv_bed.showErrorMessage = False; dv_bed.showInputMessage = False
-    dv_wake = DataValidation(type="list", formula1="=Telemetry_Engine!$BA$5:$BA$21", allow_blank=True, errorStyle="information")
-    dv_wake.showErrorMessage = False; dv_wake.showInputMessage = False
+    add_dropdown(ws, "D11:D41", BEDTIMES_LIST, allow_blank=True, allow_custom=True)
+    add_dropdown(ws, "E11:E41", WAKETIMES_LIST, allow_blank=True, allow_custom=True)
     dv_sgoal = DataValidation(type="decimal", operator="between", formula1=4, formula2=12, allow_blank=False)
     dv_sgoal.showInputMessage = False
-    ws.add_data_validation(dv_bed); ws.add_data_validation(dv_wake); ws.add_data_validation(dv_sgoal)
-    dv_bed.add("D11:D41"); dv_wake.add("E11:E41"); dv_sgoal.add("I6")
+    ws.add_data_validation(dv_sgoal)
+    dv_sgoal.add("I6")
     add_tip(ws, "D11:D41", "Bedtime", "Pick a preset or type any time (e.g. 10:45 PM).")
     add_tip(ws, "E11:E41", "Wake Time", "Pick a preset or type any time (e.g. 6:45 AM).")
     add_tip(ws, "I6", "Sleep Goal", "Target nightly sleep hours (4.0–12.0).")
@@ -1752,11 +1816,11 @@ def build_task_tracker(ws):
         ws.cell(row=r, column=3, value=f"TSK-{i+1:02d}")
         ws.cell(
             row=r, column=12,
-            value=f'=IF(K{r}="","—",IF(OR({is_checked(f"B{r}")},G{r}="Complete",N(M{r})>=1),"DONE",K{r}-$D$11))',
+            value=f'=IF(K{r}="","—",IF(OR({is_checked(f"B{r}")},G{r}="Complete",Telemetry_Engine!BZ{r}>=1),"DONE",K{r}-$D$11))',
         )
         ws.cell(
             row=r, column=14,
-            value=f'=IF(D{r}="","—",REPT("■",ROUND(MIN(1,MAX(0,IF(OR({is_checked(f"B{r}")},G{r}="Complete"),1,N(M{r}))))*8,0))&REPT("□",8-ROUND(MIN(1,MAX(0,IF(OR({is_checked(f"B{r}")},G{r}="Complete"),1,N(M{r}))))*8,0)))',
+            value=f'=IF(D{r}="","—",REPT("■",ROUND(MIN(1,MAX(0,IF(OR({is_checked(f"B{r}")},G{r}="Complete"),1,Telemetry_Engine!BZ{r})))*8,0))&REPT("□",8-ROUND(MIN(1,MAX(0,IF(OR({is_checked(f"B{r}")},G{r}="Complete"),1,Telemetry_Engine!BZ{r})))*8,0)))',
         )
 
         for col_idx in range(2, 16):
@@ -1792,24 +1856,22 @@ def build_task_tracker(ws):
     attach_check_ux(ws, "B13:B47", "B13", PALETTE["exub"], checked_fg=PALETTE["cloud"], font_sz=8.5)
     ws.conditional_formatting.add(
         "B13:B47",
-        FormulaRule(formula=['OR($G13="Complete",N($M13)>=1)'], stopIfTrue=False, fill=fill(PALETTE["exub"]), font=font(8.5, PALETTE["cloud"], bold=True)),
+        FormulaRule(formula=['OR($G13="Complete",Telemetry_Engine!$BZ13>=1)'], stopIfTrue=False, fill=fill(PALETTE["exub"]), font=font(8.5, PALETTE["cloud"], bold=True)),
     )
     add_tip(ws, "C13:C47", "Task ID", "Auto-numbered task ID (kept unlocked so row sorting works smoothly).")
     add_tip(ws, "D13:D47", "Task Name", "Type your task here — charts, calendar, focus queue & progress bar activate automatically.")
-    add_tip(ws, "J13:K47", "Start / Due Date", "Type date (e.g. 2026-12-10) or press Ctrl+; for Today. Due tasks sync to [06] CALENDAR.")
+    add_date_picker(ws, "J13:K47")
+    add_tip(ws, "J13:K47", "Start / Due Date", "Double-click for date picker or type date (e.g. 2026-12-10). Due tasks sync to [06] CALENDAR.")
     add_tip(ws, "L13:L47", "Auto Days Left", "Updates automatically vs Today (<0d Overdue red, 0–2d Urgent yellow, DONE finished).")
     add_tip(ws, "N13:N47", "Auto LED Progress Bar", "Updates automatically from PROG % or DONE [✓]. Do not type here.")
-    add_tip(ws, "O13:O47", "Completion Date", "Optional: press Ctrl+; to stamp the date you finished this task.")
+    add_date_picker(ws, "O13:O47")
+    add_tip(ws, "O13:O47", "Completion Date", "Optional: double-click for date picker or press Ctrl+; to stamp the date you finished.")
 
-    dv_p = DataValidation(type="list", formula1="=Telemetry_Engine!$AU$5:$AU$8", allow_blank=True)
-    dv_s = DataValidation(type="list", formula1="=Telemetry_Engine!$AV$5:$AV$9", allow_blank=True)
-    dv_c = DataValidation(type="list", formula1="=Telemetry_Engine!$AW$5:$AW$10", allow_blank=True)
-    dv_ow = DataValidation(type="list", formula1="=Telemetry_Engine!$BJ$5:$BJ$8", allow_blank=True, errorStyle="information")
-    dv_ow.showErrorMessage = False; dv_ow.showInputMessage = False
-    dv_pg = DataValidation(type="list", formula1="=Telemetry_Engine!$BI$5:$BI$9", allow_blank=True, errorStyle="information")
-    dv_pg.showErrorMessage = False; dv_pg.showInputMessage = False
-    ws.add_data_validation(dv_p); ws.add_data_validation(dv_s); ws.add_data_validation(dv_c); ws.add_data_validation(dv_ow); ws.add_data_validation(dv_pg)
-    dv_p.add("F13:F47"); dv_s.add("G13:G47"); dv_c.add("H13:H47"); dv_ow.add("I13:I47"); dv_pg.add("M13:M47")
+    add_dropdown(ws, "F13:F47", PRIORITIES_LIST, allow_blank=True)
+    add_dropdown(ws, "G13:G47", STATUSES_LIST, allow_blank=True)
+    add_dropdown(ws, "H13:H47", TASK_CATEGORIES_LIST, allow_blank=True)
+    add_dropdown(ws, "I13:I47", OWNER_PRESETS_LIST, allow_blank=True, allow_custom=True)
+    add_dropdown(ws, "M13:M47", TASK_PROG_LIST, allow_blank=True, allow_custom=True)
     add_tip(ws, "I13:I47", "Owner / Tag", "Pick a preset (Me/Team/Work/Home) or type any name.")
     add_tip(ws, "M13:M47", "Task Progress %", "Pick 0%–100% or type any %. Checking DONE [✓] or 100% completes task.")
 
@@ -1838,17 +1900,17 @@ def build_task_tracker(ws):
     ws.conditional_formatting.add("L13:L47", CellIsRule(operator="lessThan", formula=["0"], stopIfTrue=True, fill=fill(PALETTE["crimson"]), font=font(8, PALETTE["cloud"], bold=True, family=HUD_FONT)))
     ws.conditional_formatting.add("L13:L47", CellIsRule(operator="between", formula=["0", "2"], stopIfTrue=True, fill=fill(PALETTE["yellow"]), font=font(8, PALETTE["chaos"], bold=True, family=HUD_FONT)))
 
-    done_row_formula = f'AND($D13<>"",OR({is_checked("B13")},$G13="Complete",N($M13)>=1))'
+    done_row_formula = f'AND($D13<>"",OR({is_checked("B13")},$G13="Complete",Telemetry_Engine!$BZ13>=1))'
     for rng in ["C13:E47", "H13:K47", "M13:M47", "O13:O47"]:
         ws.conditional_formatting.add(rng, FormulaRule(formula=[done_row_formula], stopIfTrue=True, font=font(8.5, PALETTE["dull"], strike=True)))
-    ws.conditional_formatting.add("N13:N47", FormulaRule(formula=[f'AND($D13<>"",OR({is_checked("B13")},$G13="Complete",$M13>=1))'], stopIfTrue=True, font=font(8.5, PALETTE["yellow"], bold=True, family=HUD_FONT)))
+    ws.conditional_formatting.add("N13:N47", FormulaRule(formula=[f'AND($D13<>"",OR({is_checked("B13")},$G13="Complete",Telemetry_Engine!$BZ13>=1))'], stopIfTrue=True, font=font(8.5, PALETTE["yellow"], bold=True, family=HUD_FONT)))
 
     # Task Table Footer (Row 48)
     ws.row_dimensions[48].height = 21
     ws.merge_cells("B48:K48")
     ws["B48"] = f'="OPEN: "&(COUNTA(D13:D47)-Telemetry_Engine!AR12)&"   •   IN PROGRESS: "&Telemetry_Engine!AR13&"   •   COMPLETED: "&Telemetry_Engine!AR12&"   •   OVERDUE: "&{overdue_fml}'
     ws["L48"] = "AVG:"
-    ws["M48"] = "=IFERROR(AVERAGE(M13:M47),0)"
+    ws["M48"] = "=IFERROR(AVERAGE(Telemetry_Engine!BY13:BY47),0)"
     ws.merge_cells("N48:O48"); ws["N48"] = '=REPT("■",ROUND(M48*8,0))&REPT("□",8-ROUND(M48*8,0))'
     style_range(ws, "B48:K48", bg=PALETTE["shoewax"], fg=PALETTE["dust"], sz=8, bold=True, align=Alignment(horizontal="left", vertical="center", indent=1), border=row_border(left_c=PALETTE["thunder"], top_c=PALETTE["thunder"], bot_c=PALETTE["thunder"]), font_name=HUD_FONT)
     style_range(ws, "L48:L48", bg=PALETTE["shoewax"], fg=PALETTE["spanish"], sz=7.5, bold=True, align=Alignment(horizontal="right", vertical="center"), border=row_border(top_c=PALETTE["thunder"], bot_c=PALETTE["thunder"]), font_name=HUD_FONT)
@@ -2147,10 +2209,9 @@ def build_planner_schedule(ws):
     style_range(ws, "B31:G31", bg=PALETTE["shoewax"], fg=PALETTE["spanish"], sz=7.5, bold=True, align=Alignment(horizontal="right", vertical="center"), border=row_border(left_c=PALETTE["thunder"], top_c=PALETTE["thunder"], bot_c=PALETTE["thunder"]), font_name=HUD_FONT)
     style_range(ws, "H31:I31", bg=PALETTE["elev_sub"], fg=PALETTE["cloud"], sz=8.5, bold=True, align=Alignment(horizontal="center", vertical="center"), border=box_border(PALETTE["hairline"]), font_name=HUD_FONT)
 
-    add_tip(ws, "B11:B30", "Event Date", "Type date (e.g. 2026-12-10) — automatically appears on [06] CALENDAR.")
-    dv_etm = DataValidation(type="list", formula1="=Telemetry_Engine!$BH$5:$BH$37", allow_blank=True, errorStyle="information")
-    dv_etm.showErrorMessage = False; dv_etm.showInputMessage = False
-    ws.add_data_validation(dv_etm); dv_etm.add("H11:H30")
+    add_date_picker(ws, "B11:B30")
+    add_tip(ws, "B11:B30", "Event Date", "Double-click for date picker or type date (e.g. 2026-12-10) — appears on [06] CALENDAR.")
+    add_dropdown(ws, "H11:H30", EVENT_TIMES_LIST, allow_blank=True, allow_custom=True)
     add_tip(ws, "H11:H30", "Event Time", "Pick a preset time or type any time.")
     attach_check_ux(ws, "I11:I30", "I11", PALETTE["exub"], checked_fg=PALETTE["cloud"], font_sz=8.5)
     ws.conditional_formatting.add("B11:H30", FormulaRule(formula=[f'AND($C11<>"",{is_checked("I11")})'], stopIfTrue=True, font=font(8.5, PALETTE["dull"], strike=True)))
@@ -2222,9 +2283,7 @@ def build_bills_finance(ws):
     style_range(ws, "N4:N4", bg=PALETTE["input_bg"], fg=PALETTE["orange"], sz=10, bold=True, align=Alignment(horizontal="center", vertical="center"), border=box_border(PALETTE["exub"]), font_name=HUD_FONT)
     style_range(ws, "O4:Q4", bg=PALETTE["elev_sub"], fg=PALETTE["orange"], sz=8.5, bold=True, align=Alignment(horizontal="center", vertical="center"), border=box_border(PALETTE["thunder"]), font_name=HUD_FONT)
 
-    dv_cur = DataValidation(type="list", formula1="=Telemetry_Engine!$BD$5:$BD$12", allow_blank=False, errorStyle="information")
-    dv_cur.showErrorMessage = False; dv_cur.showInputMessage = False
-    ws.add_data_validation(dv_cur); dv_cur.add("N4")
+    add_dropdown(ws, "N4", CURRENCIES_LIST, allow_blank=False, allow_custom=True)
     add_tip(ws, "N4", "Select Currency", "Pick $, ₹, €, £, ¥, A$, C$, CHF (or type any symbol).")
 
     # Top KPI Strip (Rows 6..7)
@@ -2308,9 +2367,9 @@ def build_bills_finance(ws):
     style_range(ws, "K31:L31", bg=PALETTE["elev_sub"], fg=PALETTE["orange"], sz=9, bold=True, align=Alignment(horizontal="center", vertical="center"), border=box_border(PALETTE["exub"]), num_fmt="$#,##0.00", font_name=HUD_FONT)
     style_range(ws, "M31:Q31", bg=PALETTE["shoewax"], fg=PALETTE["cloud"], sz=8, bold=True, align=Alignment(horizontal="center", vertical="center"), border=row_border(right_c=PALETTE["thunder"], top_c=PALETTE["thunder"], bot_c=PALETTE["thunder"]), font_name=HUD_FONT)
 
-    dv_bc = DataValidation(type="list", formula1="=Telemetry_Engine!$AX$5:$AX$11", allow_blank=True)
-    ws.add_data_validation(dv_bc); dv_bc.add("G11:G30")
-    add_tip(ws, "B11:B30", "Bill Due Date", "Type due date (e.g. 2026-12-15) — syncs automatically to [06] CALENDAR.")
+    add_date_picker(ws, "B11:B30")
+    add_dropdown(ws, "G11:G30", BILL_CATEGORIES_LIST, allow_blank=True)
+    add_tip(ws, "B11:B30", "Bill Due Date", "Double-click for date picker or type due date (e.g. 2026-12-15) — syncs to [06] CALENDAR.")
     attach_check_ux(ws, "M11:M30", "M11", PALETTE["exub"], checked_fg=PALETTE["cloud"], font_sz=8.5)
 
     ws.conditional_formatting.add("B11:L30", FormulaRule(formula=[f'AND($C11<>"",{is_checked("M11")})'], stopIfTrue=True, font=font(8.5, PALETTE["dull"], strike=True)))
