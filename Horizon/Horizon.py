@@ -89,7 +89,7 @@ PRIORITIES_LIST = ["Urgent", "High", "Medium", "Low"]
 HABIT_PRIORITIES_LIST = ["High", "Medium", "Low"]
 STATUSES_LIST = ["New", "In Progress", "Review", "On Hold", "Complete"]
 TASK_CATEGORIES_LIST = ["Daily Task", "Deep Work", "Health & Fuel", "Operations", "Learning", "Personal", "Admin"]
-TASK_TYPES_LIST = ["One-Time", "Daily Task", "Weekly"]
+TASK_TYPES_LIST = ["Daily Task", "Weekly", "One-Time"]
 BILL_CATEGORIES_LIST = ["Housing", "Utilities", "Subscriptions", "Health", "Living", "Debt", "Other"]
 CURRENCIES_LIST = ["$", "₹", "€", "£", "¥", "A$", "C$", "CHF"]
 GOAL_PRESETS_LIST = [
@@ -721,33 +721,26 @@ def build_telemetry_engine(ws):
 
     ws["AQ11"] = "Status"; ws["AR11"] = "Count"
     ws.cell(row=12, column=43, value="Complete")
-    ws.cell(
-        row=12, column=44,
-        value="=SUMPRODUCT(--(('Task Tracker'!$D$13:$D$47<>\"\")*(('Task Tracker'!$B$13:$B$47=TRUE)+('Task Tracker'!$B$13:$B$47=1)+('Task Tracker'!$B$13:$B$47=\"x\")+('Task Tracker'!$B$13:$B$47=\"X\")+('Task Tracker'!$B$13:$B$47=\"✓\")+('Task Tracker'!$G$13:$G$47=\"Complete\")+($BZ$13:$BZ$47>=1)>0)))",
-    )
-    not_done_mask = (
-        "(('Task Tracker'!$B$13:$B$47<>TRUE)*('Task Tracker'!$B$13:$B$47<>1)*"
-        "('Task Tracker'!$B$13:$B$47<>\"x\")*('Task Tracker'!$B$13:$B$47<>\"X\")*"
-        "('Task Tracker'!$B$13:$B$47<>\"✓\")*('Task Tracker'!$G$13:$G$47<>\"Complete\")*($BZ$13:$BZ$47<1))"
-    )
+    ws.cell(row=12, column=44, value="=SUM($CA$13:$CA$47)")
+    not_done_mask = "($CA$13:$CA$47=0)"
     for idx, s_name in enumerate(["In Progress", "Review", "On Hold", "New"], start=13):
         ws.cell(row=idx, column=43, value=s_name)
         if s_name == "New":
             ws.cell(
                 row=idx, column=44,
-                value=f"=SUMPRODUCT(--(('Task Tracker'!$D$13:$D$47<>\"\")*{not_done_mask}*(('Task Tracker'!$G$13:$G$47=\"New\")+('Task Tracker'!$G$13:$G$47=\"\")>0)))",
+                value=f"=SUMPRODUCT(--(('Task Tracker'!$D$13:$D$47<>\"\")*{not_done_mask}*(('Task Tracker'!$G$13:$G$47=\"New\")+('Task Tracker'!$G$13:$G$47=\"\")+(('Task Tracker'!$G$13:$G$47=\"Complete\")*($CB$13:$CB$47=1))>0)))",
             )
         else:
             ws.cell(
                 row=idx, column=44,
-                value=f"=SUMPRODUCT(--(('Task Tracker'!$D$13:$D$47<>\"\")*{not_done_mask}*('Task Tracker'!$G$13:$G$47=AQ{idx})))",
+                value=f"=SUMPRODUCT(--(('Task Tracker'!$D$13:$D$47<>\"\")*{not_done_mask}*('Task Tracker'!$G$13:$G$47=AQ{idx})*($CB$13:$CB$47=0)))",
             )
 
     ws["AS12"] = "UrgentPendingFlag"
     for r in range(13, 48):
         ws.cell(
             row=r, column=45,
-            value=f'=IF(AND(\'Task Tracker\'!D{r}<>"",\'Task Tracker\'!F{r}="Urgent",NOT({is_checked(f"\'Task Tracker\'!B{r}")}),\'Task Tracker\'!G{r}<>"Complete",BZ{r}<1),1,0)',
+            value=f'=IF(AND(\'Task Tracker\'!D{r}<>"",\'Task Tracker\'!F{r}="Urgent",CA{r}=0),1,0)',
         )
 
     ws["AQ19"] = "Annual Seg"; ws["AR19"] = "Value"
@@ -787,7 +780,7 @@ def build_telemetry_engine(ws):
     ws["AQ68"] = "OnTimeRate";        ws["AR68"] = "=IFERROR(AVERAGE(BX13:BX47),0)"
     ws["AQ69"] = "OnTimeCount";       ws["AR69"] = "=COUNT(BX13:BX47)"
     ws["AQ70"] = "DailyTasksTotal";   ws["AR70"] = '=SUMPRODUCT(--((\'Task Tracker\'!$D$13:$D$47<>"")*((\'Task Tracker\'!$I$13:$I$47="Daily Task")+(\'Task Tracker\'!$H$13:$H$47="Daily Task")>0)))'
-    ws["AQ71"] = "DailyTasksDone";    ws["AR71"] = "=SUMPRODUCT(--(('Task Tracker'!$D$13:$D$47<>\"\")*(('Task Tracker'!$I$13:$I$47=\"Daily Task\")+('Task Tracker'!$H$13:$H$47=\"Daily Task\")>0)*(('Task Tracker'!$B$13:$B$47=TRUE)+('Task Tracker'!$B$13:$B$47=1)+('Task Tracker'!$B$13:$B$47=\"x\")+('Task Tracker'!$B$13:$B$47=\"X\")+('Task Tracker'!$B$13:$B$47=\"✓\")+('Task Tracker'!$G$13:$G$47=\"Complete\")+($BZ$13:$BZ$47>=1)>0)))"
+    ws["AQ71"] = "DailyTasksDone";    ws["AR71"] = '=SUMPRODUCT(--((\'Task Tracker\'!$D$13:$D$47<>"")*((\'Task Tracker\'!$I$13:$I$47="Daily Task")+(\'Task Tracker\'!$H$13:$H$47="Daily Task")>0)*($CA$13:$CA$47=1)))'
 
     # Bills by Category Telemetry from [05] BILLS (AQ82:AT89)
     ws["AQ82"] = "BillCategory"; ws["AR82"] = "Actual"; ws["AS82"] = "Paid"; ws["AT82"] = "Count"
@@ -900,18 +893,29 @@ def build_telemetry_engine(ws):
     ws["BX12"] = "OnTimeFlag"
     ws["BY12"] = "ProgNumBlank"
     ws["BZ12"] = "ProgNumZero"
+    ws["CA12"] = "EffectiveDone"
+    ws["CB12"] = "IsExpired"
     for idx, r in enumerate(range(13, 48)):
         ws.cell(row=r, column=78, value=f'=IF(\'Task Tracker\'!N{r}="",0,IF(ISNUMBER(\'Task Tracker\'!N{r}),\'Task Tracker\'!N{r},IFERROR(VALUE(\'Task Tracker\'!N{r}),0)))')
-        ws.cell(row=r, column=77, value=f'=IF(\'Task Tracker\'!N{r}="","",BZ{r})')
-        done_expr = f"OR({is_checked(f'\'Task Tracker\'!B{r}')},'Task Tracker'!G{r}=\"Complete\",BZ{r}>=1)"
-        open_cond = f'AND(\'Task Tracker\'!D{r}<>"",NOT({done_expr}))'
+        ws.cell(
+            row=r, column=80,
+            value=(
+                f'=IF(\'Task Tracker\'!P{r}="",0,'
+                f'IF(OR(\'Task Tracker\'!I{r}="Daily Task",\'Task Tracker\'!H{r}="Daily Task"),IF(\'Task Tracker\'!P{r}<$B$10,1,0),'
+                f'IF(\'Task Tracker\'!I{r}="Weekly",IF(\'Task Tracker\'!P{r}<($B$10-WEEKDAY($B$10,1)+1),1,0),0)))'
+            ),
+        )
+        raw_done = f"OR({is_checked(f'\'Task Tracker\'!B{r}')},'Task Tracker'!G{r}=\"Complete\",BZ{r}>=1)"
+        ws.cell(row=r, column=79, value=f'=IF(AND(\'Task Tracker\'!D{r}<>"",{raw_done},CB{r}=0),1,0)')
+        ws.cell(row=r, column=77, value=f'=IF(\'Task Tracker\'!N{r}="","",IF(CB{r}=1,0,BZ{r}))')
+        open_cond = f'AND(\'Task Tracker\'!D{r}<>"",CA{r}=0)'
         ws.cell(row=r, column=63, value=f'=IF(AND({open_cond},\'Task Tracker\'!L{r}<>""),\'Task Tracker\'!L{r},"")')
         due_expr = f'IF(\'Task Tracker\'!L{r}<>"",100000-\'Task Tracker\'!L{r},IF(OR(\'Task Tracker\'!I{r}="Daily Task",\'Task Tracker\'!H{r}="Daily Task"),100000-$B$10,1000))'
         pri_expr = f'IF(\'Task Tracker\'!F{r}="Urgent",500,IF(\'Task Tracker\'!F{r}="High",200,IF(\'Task Tracker\'!F{r}="Medium",50,0)))'
         tie_val = round((50 - idx) * 0.0001, 4)
         ws.cell(row=r, column=66, value=f'=IF({open_cond},{due_expr}+{pri_expr}+{tie_val},-1)')
         ws.cell(row=r, column=75, value=f'=IF(AND(\'Task Tracker\'!K{r}<>"",\'Task Tracker\'!P{r}<>""),MAX(0,\'Task Tracker\'!P{r}-\'Task Tracker\'!K{r}),"")')
-        ws.cell(row=r, column=76, value=f'=IF(AND(\'Task Tracker\'!D{r}<>"",\'Task Tracker\'!L{r}<>"",\'Task Tracker\'!P{r}<>"",{done_expr}),IF(\'Task Tracker\'!P{r}<=\'Task Tracker\'!L{r},1,0),"")')
+        ws.cell(row=r, column=76, value=f'=IF(AND(\'Task Tracker\'!D{r}<>"",\'Task Tracker\'!L{r}<>"",\'Task Tracker\'!P{r}<>"",CA{r}=1),IF(\'Task Tracker\'!P{r}<=\'Task Tracker\'!L{r},1,0),"")')
 
     # Top 5 Active Focus Queue (BO..BU, rows 13..17)
     for col_i, h_txt in [(67,"FocusRank"),(68,"Score"),(69,"Task"),(70,"Priority"),(71,"Due"),(72,"Left"),(73,"Status")]:
@@ -1846,14 +1850,13 @@ def build_task_tracker(ws):
         ws.cell(
             row=r, column=13,
             value=(
-                f'=IF(OR({is_checked(f"B{r}")},G{r}="Complete",Telemetry_Engine!BZ{r}>=1),'
-                f'IF(AND(L{r}="",OR(I{r}="",I{r}="One-Time"),H{r}<>"Daily Task"),"—","DONE"),'
+                f'=IF(Telemetry_Engine!CA{r}=1,"DONE",'
                 f'IF(L{r}<>"",L{r}-$D$11,IF(OR(I{r}="Daily Task",H{r}="Daily Task"),"DAILY",IF(I{r}="Weekly","WEEKLY","—"))))'
             ),
         )
         ws.cell(
             row=r, column=15,
-            value=f'=IF(D{r}="","—",REPT("■",ROUND(MIN(1,MAX(0,IF(OR({is_checked(f"B{r}")},G{r}="Complete"),1,Telemetry_Engine!BZ{r})))*8,0))&REPT("□",8-ROUND(MIN(1,MAX(0,IF(OR({is_checked(f"B{r}")},G{r}="Complete"),1,Telemetry_Engine!BZ{r})))*8,0)))',
+            value=f'=IF(D{r}="","—",REPT("■",ROUND(MIN(1,MAX(0,IF(Telemetry_Engine!CA{r}=1,1,IF(Telemetry_Engine!CB{r}=1,0,Telemetry_Engine!BZ{r}))))*8,0))&REPT("□",8-ROUND(MIN(1,MAX(0,IF(Telemetry_Engine!CA{r}=1,1,IF(Telemetry_Engine!CB{r}=1,0,Telemetry_Engine!BZ{r}))))*8,0)))',
         )
 
         for col_idx in range(2, 17):
@@ -1887,10 +1890,20 @@ def build_task_tracker(ws):
         ws.cell(row=r, column=16).number_format = "yyyy-mm-dd"
 
     prog_n13 = 'IF($N13="",0,IF(ISNUMBER($N13),$N13,IFERROR(VALUE($N13),0)))'
-    attach_check_ux(ws, "B13:B47", "B13", PALETTE["exub"], checked_fg=PALETTE["cloud"], font_sz=8.5)
+    is_daily_cf = 'OR($I13="Daily Task",$H13="Daily Task")'
+    is_weekly_cf = 'AND($I13="Weekly",$H13<>"Daily Task")'
+    not_expired_cf = f'IF($P13="",TRUE,IF({is_daily_cf},$P13>=TODAY(),IF({is_weekly_cf},$P13>=(TODAY()-WEEKDAY(TODAY(),1)+1),TRUE)))'
+    active_done_cf = f'AND(OR({is_checked("B13")},$G13="Complete",{prog_n13}>=1),{not_expired_cf})'
+
+    add_dropdown(ws, "B13:B47", ["✓"], allow_blank=True, allow_custom=True)
+    add_tip(ws, "B13:B47", "Quick Done", "Pick ✓ (or type 1/x). With DONE DATE (P) or Horizon_AutoReset.gs, Daily/Weekly checkboxes reset automatically.")
     ws.conditional_formatting.add(
         "B13:B47",
-        FormulaRule(formula=[f'OR($G13="Complete",{prog_n13}>=1)'], stopIfTrue=False, fill=fill(PALETTE["exub"]), font=font(8.5, PALETTE["cloud"], bold=True)),
+        FormulaRule(formula=[f'AND({is_checked("B13")},NOT({not_expired_cf}))'], stopIfTrue=True, fill=fill(PALETTE["chaos"]), font=font(8.5, PALETTE["dull"], bold=False)),
+    )
+    ws.conditional_formatting.add(
+        "B13:B47",
+        FormulaRule(formula=[active_done_cf], stopIfTrue=True, fill=fill(PALETTE["exub"]), font=font(8.5, PALETTE["cloud"], bold=True)),
     )
     add_tip(ws, "C13:C47", "Task ID", "Auto-numbered task ID (kept unlocked so row sorting works smoothly).")
     add_tip(ws, "D13:D47", "Task Name", "Type your task here — charts, calendar, focus queue & progress bar activate automatically.")
@@ -1899,7 +1912,7 @@ def build_task_tracker(ws):
     add_tip(ws, "M13:M47", "Auto Days Left / Daily", "Shows countdown vs Today, DAILY/WEEKLY cadence, or DONE when finished.")
     add_tip(ws, "O13:O47", "Auto LED Progress Bar", "Updates automatically from PROG % or DONE [✓]. Do not type here.")
     add_date_picker(ws, "P13:P47")
-    add_tip(ws, "P13:P47", "Completion Date", "Optional: double-click for date picker or press Ctrl+; to stamp the date you finished.")
+    add_tip(ws, "P13:P47", "Completion Date (Auto-Reset)", "Stamp Today (Ctrl+; or double-click). Daily tasks auto-reset next day; Weekly tasks auto-reset next Sunday.")
 
     add_dropdown(ws, "F13:F47", PRIORITIES_LIST, allow_blank=True)
     add_dropdown(ws, "G13:G47", STATUSES_LIST, allow_blank=True)
@@ -1907,7 +1920,7 @@ def build_task_tracker(ws):
     add_dropdown(ws, "I13:I47", TASK_TYPES_LIST, allow_blank=True, allow_custom=True)
     add_dropdown(ws, "J13:J47", OWNER_PRESETS_LIST, allow_blank=True, allow_custom=True)
     add_dropdown(ws, "N13:N47", TASK_PROG_LIST, allow_blank=True, allow_custom=True)
-    add_tip(ws, "I13:I47", "Task Type", "Pick One-Time, Daily Task, or Weekly.")
+    add_tip(ws, "I13:I47", "Task Type", "Daily Task (resets daily), Weekly (resets weekly), or One-Time.")
     add_tip(ws, "J13:J47", "Owner / Tag", "Pick a preset (Me/Team/Work/Home) or type any name.")
     add_tip(ws, "N13:N47", "Task Progress %", "Pick 0%–100% or type any %. Checking DONE [✓] or 100% completes task.")
 
@@ -1941,10 +1954,10 @@ def build_task_tracker(ws):
     ws.conditional_formatting.add("M13:M47", CellIsRule(operator="lessThan", formula=["0"], stopIfTrue=True, fill=fill(PALETTE["crimson"]), font=font(8, PALETTE["cloud"], bold=True, family=HUD_FONT)))
     ws.conditional_formatting.add("M13:M47", CellIsRule(operator="between", formula=["0", "2"], stopIfTrue=True, fill=fill(PALETTE["yellow"]), font=font(8, PALETTE["chaos"], bold=True, family=HUD_FONT)))
 
-    done_row_formula = f'AND($D13<>"",OR({is_checked("B13")},$G13="Complete",{prog_n13}>=1))'
+    done_row_formula = f'AND($D13<>"",{active_done_cf})'
     for rng in ["C13:E47", "H13:L47", "N13:N47", "P13:P47"]:
         ws.conditional_formatting.add(rng, FormulaRule(formula=[done_row_formula], stopIfTrue=True, font=font(8.5, PALETTE["dull"], strike=True)))
-    ws.conditional_formatting.add("O13:O47", FormulaRule(formula=[f'AND($D13<>"",OR({is_checked("B13")},$G13="Complete",{prog_n13}>=1))'], stopIfTrue=True, font=font(8.5, PALETTE["yellow"], bold=True, family=HUD_FONT)))
+    ws.conditional_formatting.add("O13:O47", FormulaRule(formula=[done_row_formula], stopIfTrue=True, font=font(8.5, PALETTE["yellow"], bold=True, family=HUD_FONT)))
 
     # Task Table Footer (Row 48)
     ws.row_dimensions[48].height = 21
