@@ -226,6 +226,7 @@ def style_chart_mono(
     chart, title_text=None, title_color=PALETTE["cloud"],
     show_legend=True, legend_pos="b", hide_x=False, hide_y=False,
 ):
+    chart.visible_cells_only = False
     if title_text:
         chart.title = title_text
         if chart.title and chart.title.tx and chart.title.tx.rich:
@@ -333,8 +334,8 @@ def add_date_picker(ws, sqref, title=None, message=None):
     dv = DataValidation(
         type="date",
         operator="between",
-        formula1="36526",
-        formula2="73050",
+        formula1="DATE(2000,1,1)",
+        formula2="DATE(2099,12,31)",
         allow_blank=True,
         errorStyle="information",
         showErrorMessage=False,
@@ -581,7 +582,7 @@ def build_assignment_tracker(wb, nav_spans):
                 border=box_border(PALETTE["hairline"]), font_name=HUD_FONT)
     ws.conditional_formatting.add(
         "I4:K4",
-        FormulaRule(formula=["_Engine!L4>0"], fill=fill(PALETTE["crimson"]),
+        FormulaRule(formula=['INDIRECT("_Engine!L4")>0'], fill=fill(PALETTE["crimson"]),
                     font=font(8.5, PALETTE["cloud"], bold=True, family=HUD_FONT)),
     )
     ws.row_dimensions[5].height = 7
@@ -631,12 +632,12 @@ def build_assignment_tracker(wb, nav_spans):
                     border=row_border(right_c=PALETTE["thunder"], bot_c=bot_c), num_fmt="#,##0", font_name=HUD_FONT)
     ws.conditional_formatting.add(
         "D12:D12",
-        FormulaRule(formula=["_Engine!L7>0"], fill=fill(PALETTE["choc"]),
+        FormulaRule(formula=['INDIRECT("_Engine!L7")>0'], fill=fill(PALETTE["choc"]),
                     font=font(9.5, PALETTE["orange"], bold=True, family=HUD_FONT)),
     )
     ws.conditional_formatting.add(
         "D14:D14",
-        FormulaRule(formula=["_Engine!L4>0"], fill=fill(PALETTE["crimson"]),
+        FormulaRule(formula=['INDIRECT("_Engine!L4")>0'], fill=fill(PALETTE["crimson"]),
                     font=font(9.5, PALETTE["cloud"], bold=True, family=HUD_FONT)),
     )
 
@@ -756,7 +757,7 @@ def build_assignment_tracker(wb, nav_spans):
         ws.conditional_formatting.add(f"I{r}", CellIsRule(operator="equal", formula=['"—"'], stopIfTrue=True, font=font(8, PALETTE["thunder"], family=HUD_FONT)))
         ws.conditional_formatting.add(f"J{r}", CellIsRule(operator="equal", formula=['"—"'], stopIfTrue=True, font=font(7.5, PALETTE["thunder"])))
         ws.conditional_formatting.add(f"I{r}", FormulaRule(formula=[f"AND(ISNUMBER(I{r}),I{r}<0)"], stopIfTrue=True, fill=fill(PALETTE["crimson"]), font=font(8, PALETTE["cloud"], bold=True, family=HUD_FONT)))
-        ws.conditional_formatting.add(f"I{r}", FormulaRule(formula=[f"AND(ISNUMBER(I{r}),I{r}>=0,I{r}<='Courses & Setup'!$K$9)"], stopIfTrue=True, fill=fill(PALETTE["orange"]), font=font(8, PALETTE["chaos"], bold=True, family=HUD_FONT)))
+        ws.conditional_formatting.add(f"I{r}", FormulaRule(formula=[f'AND(ISNUMBER(I{r}),I{r}>=0,I{r}<=INDIRECT("\'Courses & Setup\'!$K$9"))'], stopIfTrue=True, fill=fill(PALETTE["orange"]), font=font(8, PALETTE["chaos"], bold=True, family=HUD_FONT)))
         for val, bg_c, fg_c in [
             ('"High"',   PALETTE["crimson"], PALETTE["cloud"]),
             ('"Medium"', PALETTE["orange"],  PALETTE["chaos"]),
@@ -828,8 +829,8 @@ def build_assignment_tracker(wb, nav_spans):
     ws.conditional_formatting.add(days_rng, CellIsRule(operator="equal", formula=['"—"'], stopIfTrue=True, font=font(8, PALETTE["thunder"], family=HUD_FONT)))
     ws.conditional_formatting.add(days_rng, CellIsRule(operator="equal", formula=['"DONE"'], stopIfTrue=True, fill=fill(PALETTE["shoewax"]), font=font(8, PALETTE["yellow"], bold=True, family=HUD_FONT)))
     ws.conditional_formatting.add(days_rng, FormulaRule(formula=[f"AND(ISNUMBER(H{DATA_START}),H{DATA_START}<0)"], stopIfTrue=True, fill=fill(PALETTE["crimson"]), font=font(8.5, PALETTE["cloud"], bold=True, family=HUD_FONT)))
-    ws.conditional_formatting.add(days_rng, FormulaRule(formula=[f"AND(ISNUMBER(H{DATA_START}),H{DATA_START}>=0,H{DATA_START}<='Courses & Setup'!$K$9)"], stopIfTrue=True, fill=fill(PALETTE["orange"]), font=font(8.5, PALETTE["chaos"], bold=True, family=HUD_FONT)))
-    ws.conditional_formatting.add(days_rng, FormulaRule(formula=[f"AND(ISNUMBER(H{DATA_START}),H{DATA_START}>'Courses & Setup'!$K$9)"], stopIfTrue=True, fill=fill(PALETTE["elev_sub"]), font=font(8.5, PALETTE["dust"], bold=True, family=HUD_FONT)))
+    ws.conditional_formatting.add(days_rng, FormulaRule(formula=[f'AND(ISNUMBER(H{DATA_START}),H{DATA_START}>=0,H{DATA_START}<=INDIRECT("\'Courses & Setup\'!$K$9"))'], stopIfTrue=True, fill=fill(PALETTE["orange"]), font=font(8.5, PALETTE["chaos"], bold=True, family=HUD_FONT)))
+    ws.conditional_formatting.add(days_rng, FormulaRule(formula=[f'AND(ISNUMBER(H{DATA_START}),H{DATA_START}>INDIRECT("\'Courses & Setup\'!$K$9"))'], stopIfTrue=True, fill=fill(PALETTE["elev_sub"]), font=font(8.5, PALETTE["dust"], bold=True, family=HUD_FONT)))
 
     done_fml = f'AND(OR($C{DATA_START}<>"",$D{DATA_START}<>"",$E{DATA_START}<>""),OR({is_checked(f"B{DATA_START}")},$I{DATA_START}="Completed"))'
     for rng in [f"C{DATA_START}:G{DATA_END}", f"J{DATA_START}:K{DATA_END}"]:
@@ -988,12 +989,12 @@ def build_calendar_tab(wb, nav_spans):
 
             ws.conditional_formatting.add(
                 f"{col_l}{r_date}",
-                FormulaRule(formula=[f"{col_l}{r_date}={ref_today}"],
+                FormulaRule(formula=[f'{col_l}{r_date}=INDIRECT("\'Courses & Setup\'!$K$8")'],
                             fill=fill(PALETTE["exub"]), font=font(8.5, PALETTE["cloud"], bold=True, family=HUD_FONT)),
             )
             ws.conditional_formatting.add(
                 f"{col_l}{r_date}",
-                FormulaRule(formula=[f"MONTH({col_l}{r_date})<>MONTH({m_start})"],
+                FormulaRule(formula=[f"MONTH({col_l}{r_date})<>MONTH($E$16)"],
                             fill=fill(PALETTE["grid_bg"]), font=font(8, PALETTE["dull"], family=HUD_FONT)),
             )
             for r_ev, open_bg, open_fg in (

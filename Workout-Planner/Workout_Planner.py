@@ -280,6 +280,7 @@ def style_chart_mono(
     chart, title_text=None, title_color=PALETTE["cloud"],
     show_legend=True, legend_pos="b", hide_x=False, hide_y=False,
 ):
+    chart.visible_cells_only = False
     if title_text:
         chart.title = title_text
         if chart.title and chart.title.tx and chart.title.tx.rich:
@@ -364,8 +365,8 @@ def add_date_picker(ws, sqref, title=None, message=None):
     dv = DataValidation(
         type="date",
         operator="between",
-        formula1="36526",
-        formula2="73050",
+        formula1="DATE(2000,1,1)",
+        formula2="DATE(2099,12,31)",
         allow_blank=True,
         errorStyle="information",
         showErrorMessage=False,
@@ -913,7 +914,7 @@ def build_analysis_section(ws):
                     border=row_border(left_c=PALETTE["thunder"], right_c=PALETTE["hairline"], bot_c=PALETTE["hairline"]), font_name=HUD_FONT)
         ws.conditional_formatting.add(
             f"I{r}:J{r}",
-            FormulaRule(formula=[f"_Engine!K{eng_r}=1"], stopIfTrue=True,
+            FormulaRule(formula=[f'INDIRECT("_Engine!K{eng_r}")=1'], stopIfTrue=True,
                         fill=fill(PALETTE["choc"]), font=font(8, PALETTE["yellow"], bold=True, family=HUD_FONT)),
         )
         style_range(ws, f"K{r}:K{r}", bg=bg_d, fg=PALETTE["cloud"], sz=8.5, bold=True,
