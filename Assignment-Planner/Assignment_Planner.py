@@ -74,6 +74,11 @@ TYPES_LIST = [
 ]
 STATUSES_LIST = ["Not Started", "In Progress", "Pending", "Completed"]
 PRIORITIES_LIST = ["High", "Medium", "Low"]
+PRIORITY_CF_STYLES = (
+    ('"High"',   PALETTE["crimson"], PALETTE["cloud"]),
+    ('"Medium"', PALETTE["orange"],  PALETTE["chaos"]),
+    ('"Low"',    PALETTE["thunder"], PALETTE["cloud"]),
+)
 UPCOMING_WINDOWS = ["All Open", "Next 7 Days", "Next 14 Days", "Next 30 Days", "Overdue"]
 MONTHS_LIST = [
     "January", "February", "March", "April", "May", "June",
@@ -402,6 +407,12 @@ def add_percent_tier_cf(ws, cell_range, font_sz=8.5):
         )
 
 
+def add_priority_cf(ws, cell_range, font_sz=8):
+    """Apply consistent High/Medium/Low badge formatting to a priority range."""
+    for val, bg_c, fg_c in PRIORITY_CF_STYLES:
+        ws.conditional_formatting.add(cell_range, CellIsRule(operator="equal", formula=[val], fill=fill(bg_c), font=font(font_sz, fg_c, bold=True)))
+
+
 def apply_assignment_table_validations(ws, start_row, end_row):
     """Attach unified dropdowns, tooltips & status/priority badges to Assignment or Archive table."""
     attach_check_ux(ws, f"B{start_row}:B{end_row}", f"B{start_row}", PALETTE["exub"], PALETTE["cloud"], 8.5)
@@ -434,12 +445,7 @@ def apply_assignment_table_validations(ws, start_row, end_row):
     ]:
         ws.conditional_formatting.add(f"I{start_row}:I{end_row}", CellIsRule(operator="equal", formula=[val], fill=fill(bg_c), font=font(8, fg_c, bold=True)))
 
-    for val, bg_c, fg_c in [
-        ('"High"',   PALETTE["crimson"], PALETTE["cloud"]),
-        ('"Medium"', PALETTE["orange"],  PALETTE["chaos"]),
-        ('"Low"',    PALETTE["thunder"], PALETTE["cloud"]),
-    ]:
-        ws.conditional_formatting.add(f"J{start_row}:J{end_row}", CellIsRule(operator="equal", formula=[val], fill=fill(bg_c), font=font(8, fg_c, bold=True)))
+    add_priority_cf(ws, f"J{start_row}:J{end_row}", font_sz=8)
 
 
 # ==============================================================================
@@ -582,7 +588,7 @@ def build_assignment_tracker(wb, nav_spans):
                 border=box_border(PALETTE["hairline"]), font_name=HUD_FONT)
     ws.conditional_formatting.add(
         "I4:K4",
-        FormulaRule(formula=['INDIRECT("_Engine!L4")>0'], fill=fill(PALETTE["crimson"]),
+        FormulaRule(formula=["$D$14>0"], fill=fill(PALETTE["crimson"]),
                     font=font(8.5, PALETTE["cloud"], bold=True, family=HUD_FONT)),
     )
     ws.row_dimensions[5].height = 7
@@ -632,12 +638,12 @@ def build_assignment_tracker(wb, nav_spans):
                     border=row_border(right_c=PALETTE["thunder"], bot_c=bot_c), num_fmt="#,##0", font_name=HUD_FONT)
     ws.conditional_formatting.add(
         "D12:D12",
-        FormulaRule(formula=['INDIRECT("_Engine!L7")>0'], fill=fill(PALETTE["choc"]),
+        FormulaRule(formula=["D12>0"], fill=fill(PALETTE["choc"]),
                     font=font(9.5, PALETTE["orange"], bold=True, family=HUD_FONT)),
     )
     ws.conditional_formatting.add(
         "D14:D14",
-        FormulaRule(formula=['INDIRECT("_Engine!L4")>0'], fill=fill(PALETTE["crimson"]),
+        FormulaRule(formula=["D14>0"], fill=fill(PALETTE["crimson"]),
                     font=font(9.5, PALETTE["cloud"], bold=True, family=HUD_FONT)),
     )
 
@@ -753,17 +759,12 @@ def build_assignment_tracker(wb, nav_spans):
                     align=Alignment(horizontal="left", vertical="center", indent=1),
                     border=row_border(right_c=PALETTE["thunder"], bot_c=bot_u))
 
-        ws.conditional_formatting.add(f"H{r}", CellIsRule(operator="equal", formula=['"—"'], stopIfTrue=True, font=font(8, PALETTE["thunder"], family=HUD_FONT)))
-        ws.conditional_formatting.add(f"I{r}", CellIsRule(operator="equal", formula=['"—"'], stopIfTrue=True, font=font(8, PALETTE["thunder"], family=HUD_FONT)))
-        ws.conditional_formatting.add(f"J{r}", CellIsRule(operator="equal", formula=['"—"'], stopIfTrue=True, font=font(7.5, PALETTE["thunder"])))
-        ws.conditional_formatting.add(f"I{r}", FormulaRule(formula=[f"AND(ISNUMBER(I{r}),I{r}<0)"], stopIfTrue=True, fill=fill(PALETTE["crimson"]), font=font(8, PALETTE["cloud"], bold=True, family=HUD_FONT)))
-        ws.conditional_formatting.add(f"I{r}", FormulaRule(formula=[f'AND(ISNUMBER(I{r}),I{r}>=0,I{r}<=INDIRECT("\'Courses & Setup\'!$K$9"))'], stopIfTrue=True, fill=fill(PALETTE["orange"]), font=font(8, PALETTE["chaos"], bold=True, family=HUD_FONT)))
-        for val, bg_c, fg_c in [
-            ('"High"',   PALETTE["crimson"], PALETTE["cloud"]),
-            ('"Medium"', PALETTE["orange"],  PALETTE["chaos"]),
-            ('"Low"',    PALETTE["thunder"], PALETTE["cloud"]),
-        ]:
-            ws.conditional_formatting.add(f"J{r}", CellIsRule(operator="equal", formula=[val], fill=fill(bg_c), font=font(7.5, fg_c, bold=True)))
+    ws.conditional_formatting.add("H10:H14", CellIsRule(operator="equal", formula=['"—"'], stopIfTrue=True, font=font(8, PALETTE["thunder"], family=HUD_FONT)))
+    ws.conditional_formatting.add("I10:I14", CellIsRule(operator="equal", formula=['"—"'], stopIfTrue=True, font=font(8, PALETTE["thunder"], family=HUD_FONT)))
+    ws.conditional_formatting.add("J10:J14", CellIsRule(operator="equal", formula=['"—"'], stopIfTrue=True, font=font(7.5, PALETTE["thunder"])))
+    ws.conditional_formatting.add("I10:I14", FormulaRule(formula=["AND(ISNUMBER(I10),I10<0)"], stopIfTrue=True, fill=fill(PALETTE["crimson"]), font=font(8, PALETTE["cloud"], bold=True, family=HUD_FONT)))
+    ws.conditional_formatting.add("I10:I14", FormulaRule(formula=['AND(ISNUMBER(I10),I10>=0,I10<=INDIRECT("\'Courses & Setup\'!$K$9"))'], stopIfTrue=True, fill=fill(PALETTE["orange"]), font=font(8, PALETTE["chaos"], bold=True, family=HUD_FONT)))
+    add_priority_cf(ws, "J10:J14", font_sz=7.5)
 
     # --------------------------------------------------------------------------
     # MAIN ASSIGNMENT TABLE (B15:K135 — 120 ROWS, 10 COLUMNS)
@@ -987,31 +988,31 @@ def build_calendar_tab(wb, nav_spans):
             c_e3.fill = fill(PALETTE["shoewax"])
             c_e3.border = Border(left=side(PALETTE["thunder"]), right=side(PALETTE["thunder"]), bottom=side(PALETTE["thunder"]))
 
+        ws.conditional_formatting.add(
+            f"B{r_date}:H{r_date}",
+            FormulaRule(formula=[f'B{r_date}=INDIRECT("\'Courses & Setup\'!$K$8")'],
+                        fill=fill(PALETTE["exub"]), font=font(8.5, PALETTE["cloud"], bold=True, family=HUD_FONT)),
+        )
+        ws.conditional_formatting.add(
+            f"B{r_date}:H{r_date}",
+            FormulaRule(formula=[f"MONTH(B{r_date})<>MONTH($E$16)"],
+                        fill=fill(PALETTE["grid_bg"]), font=font(8, PALETTE["dull"], family=HUD_FONT)),
+        )
+        for r_ev, open_bg, open_fg in (
+            (r_ev1, PALETTE["choc"], PALETTE["yellow"]),
+            (r_ev2, PALETTE["root"], PALETTE["orange"]),
+            (r_ev3, PALETTE["root"], PALETTE["orange"]),
+        ):
             ws.conditional_formatting.add(
-                f"{col_l}{r_date}",
-                FormulaRule(formula=[f'{col_l}{r_date}=INDIRECT("\'Courses & Setup\'!$K$8")'],
-                            fill=fill(PALETTE["exub"]), font=font(8.5, PALETTE["cloud"], bold=True, family=HUD_FONT)),
+                f"B{r_ev}:H{r_ev}",
+                FormulaRule(formula=[f'LEFT(B{r_ev},1)="✓"'], stopIfTrue=True,
+                            fill=fill(PALETTE["elev_sub"]), font=font(7, PALETTE["spanish"], strike=True)),
             )
             ws.conditional_formatting.add(
-                f"{col_l}{r_date}",
-                FormulaRule(formula=[f"MONTH({col_l}{r_date})<>MONTH($E$16)"],
-                            fill=fill(PALETTE["grid_bg"]), font=font(8, PALETTE["dull"], family=HUD_FONT)),
+                f"B{r_ev}:H{r_ev}",
+                FormulaRule(formula=[f'B{r_ev}<>""'],
+                            fill=fill(open_bg), font=font(7, open_fg, bold=True)),
             )
-            for r_ev, open_bg, open_fg in (
-                (r_ev1, PALETTE["choc"], PALETTE["yellow"]),
-                (r_ev2, PALETTE["root"], PALETTE["orange"]),
-                (r_ev3, PALETTE["root"], PALETTE["orange"]),
-            ):
-                ws.conditional_formatting.add(
-                    f"{col_l}{r_ev}",
-                    FormulaRule(formula=[f'LEFT({col_l}{r_ev},1)="✓"'], stopIfTrue=True,
-                                fill=fill(PALETTE["elev_sub"]), font=font(7, PALETTE["spanish"], strike=True)),
-                )
-                ws.conditional_formatting.add(
-                    f"{col_l}{r_ev}",
-                    FormulaRule(formula=[f'{col_l}{r_ev}<>""'],
-                                fill=fill(open_bg), font=font(7, open_fg, bold=True)),
-                )
 
     # Right Panel: Filtered Deadlines Queue (J7:N31)
     make_card_box(ws, 7, 10, 31, 14, bg=PALETTE["shoewax"], border_color=PALETTE["thunder"], top_accent=PALETTE["orange"])
@@ -1070,15 +1071,11 @@ def build_calendar_tab(wb, nav_spans):
         style_range(ws, f"N{r_top}:N{r_bot}", bg=bg_t, fg=PALETTE["orange"], sz=8, bold=True,
                     align=Alignment(horizontal="center", vertical="center"),
                     border=row_border(right_c=PALETTE["thunder"]), num_fmt='0"d";-0"d";"TODAY";@', font_name=HUD_FONT)
-        ws.conditional_formatting.add(f"J{r_top}", CellIsRule(operator="equal", formula=['"—"'], font=font(7.5, PALETTE["thunder"], family=HUD_FONT)))
-        ws.conditional_formatting.add(f"M{r_top}", CellIsRule(operator="equal", formula=['"—"'], font=font(7.5, PALETTE["thunder"])))
-        ws.conditional_formatting.add(f"N{r_top}", CellIsRule(operator="equal", formula=['"—"'], font=font(7.5, PALETTE["thunder"], family=HUD_FONT)))
-        for val, bg_c, fg_c in [
-            ('"High"',   PALETTE["crimson"], PALETTE["cloud"]),
-            ('"Medium"', PALETTE["orange"],  PALETTE["chaos"]),
-            ('"Low"',    PALETTE["thunder"], PALETTE["cloud"]),
-        ]:
-            ws.conditional_formatting.add(f"M{r_top}", CellIsRule(operator="equal", formula=[val], fill=fill(bg_c), font=font(7.5, fg_c, bold=True)))
+
+    ws.conditional_formatting.add("J8:J29", CellIsRule(operator="equal", formula=['"—"'], font=font(7.5, PALETTE["thunder"], family=HUD_FONT)))
+    ws.conditional_formatting.add("M8:M29", CellIsRule(operator="equal", formula=['"—"'], font=font(7.5, PALETTE["thunder"])))
+    ws.conditional_formatting.add("N8:N29", CellIsRule(operator="equal", formula=['"—"'], font=font(7.5, PALETTE["thunder"], family=HUD_FONT)))
+    add_priority_cf(ws, "M8:M29", font_sz=7.5)
 
     ws.merge_cells("J30:N31")
     ws["J30"] = "Follows your Priority, When & Subject selectors on [01] ASSIGNMENTS."

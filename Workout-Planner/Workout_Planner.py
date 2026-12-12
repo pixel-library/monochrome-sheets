@@ -912,11 +912,6 @@ def build_analysis_section(ws):
         style_range(ws, f"I{r}:J{r}", bg=bg_d, fg=accent_c, sz=8, bold=True,
                     align=align_obj("center", "center"),
                     border=row_border(left_c=PALETTE["thunder"], right_c=PALETTE["hairline"], bot_c=PALETTE["hairline"]), font_name=HUD_FONT)
-        ws.conditional_formatting.add(
-            f"I{r}:J{r}",
-            FormulaRule(formula=[f'INDIRECT("_Engine!K{eng_r}")=1'], stopIfTrue=True,
-                        fill=fill(PALETTE["choc"]), font=font(8, PALETTE["yellow"], bold=True, family=HUD_FONT)),
-        )
         style_range(ws, f"K{r}:K{r}", bg=bg_d, fg=PALETTE["cloud"], sz=8.5, bold=True,
                     align=align_obj("center", "center"),
                     border=row_border(right_c=PALETTE["hairline"], bot_c=PALETTE["hairline"]), num_fmt="#,##0", font_name=HUD_FONT)
@@ -926,6 +921,12 @@ def build_analysis_section(ws):
         style_range(ws, f"M{r}:N{r}", bg=bg_d, fg=PALETTE["orange"], sz=8.5, bold=True,
                     align=align_obj("center", "center"),
                     border=row_border(right_c=PALETTE["thunder"], bot_c=PALETTE["hairline"]), num_fmt="#,##0", font_name=HUD_FONT)
+
+    ws.conditional_formatting.add(
+        f"I{r_top+2}:J{r_top+8}",
+        FormulaRule(formula=[f'LEFT($I{r_top+2},1)="✓"'], stopIfTrue=True,
+                    fill=fill(PALETTE["choc"]), font=font(8, PALETTE["yellow"], bold=True, family=HUD_FONT)),
+    )
 
     r_tot = r_top + 9
     ws.merge_cells(f"I{r_tot}:J{r_tot}")

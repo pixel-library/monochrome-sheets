@@ -113,6 +113,34 @@ EVENT_TIMES_LIST = [
 ]
 
 
+CURRENCY_CF_SPECS = (
+    ("₹",   '"₹"#,##0.00',   '"₹"#,##0'),
+    ("€",   '"€"#,##0.00',   '"€"#,##0'),
+    ("£",   '"£"#,##0.00',   '"£"#,##0'),
+    ("¥",   '"¥"#,##0',      '"¥"#,##0'),
+    ("A$",  '"A$"#,##0.00',  '"A$"#,##0'),
+    ("C$",  '"C$"#,##0.00',  '"C$"#,##0'),
+    ("CHF", '"CHF "#,##0.00', '"CHF "#,##0'),
+)
+
+
+def add_currency_cf(ws, dec_ranges=(), int_ranges=(), same_sheet=False):
+    """Apply dynamic currency number-format rules based on 'Bills & Finance'!$N$4."""
+    cur_expr = '$N$4' if same_sheet else 'INDIRECT("\'Bills & Finance\'!$N$4")'
+    for cur_idx, (cur_sym, fmt_dec, fmt_int) in enumerate(CURRENCY_CF_SPECS):
+        fml = f'{cur_expr}="{cur_sym}"'
+        for rng in dec_ranges:
+            ws.conditional_formatting.add(
+                rng,
+                Rule(type="expression", formula=[fml], dxf=DifferentialStyle(numFmt=NumberFormat(numFmtId=165 + cur_idx * 2, formatCode=fmt_dec))),
+            )
+        for rng in int_ranges:
+            ws.conditional_formatting.add(
+                rng,
+                Rule(type="expression", formula=[fml], dxf=DifferentialStyle(numFmt=NumberFormat(numFmtId=166 + cur_idx * 2, formatCode=fmt_int))),
+            )
+
+
 def inline_list(items):
     """Format a Python sequence as an Excel/Google Sheets inline DataValidation list."""
     return '"' + ",".join(str(x) for x in items) + '"'
@@ -1051,7 +1079,7 @@ def build_monthly_dashboard(ws):
         (29, "Done / On-Time",  '=Telemetry_Engine!AR50&" Done"',  '=IF(Telemetry_Engine!AR69=0,"—",TEXT(Telemetry_Engine!AR68,"0%")&" OT")', None, PALETTE["yellow"], PALETTE["orange"]),
         (30, "Today / Overdue", '=Telemetry_Engine!AR52&" Today"', '=Telemetry_Engine!AR53&" Late"', None, PALETTE["orange"], PALETTE["dust"]),
         (31, "Top Urgent",      "=IF('Task Tracker'!L4=\"\",\"All Clear\",'Task Tracker'!L4)", None, None, PALETTE["cloud"], PALETTE["cloud"]),
-        (32, "Next Queue #1",   '=IF(Telemetry_Engine!BQ13="","All Clear",Telemetry_Engine!BQ13)', '=IF(Telemetry_Engine!BQ13="","—",Telemetry_Engine!BT13)', None, PALETTE["cloud"], PALETTE["orange"]),
+        (32, "Next Queue #1",   '=IF(Telemetry_Engine!BQ13="","All Clear",Telemetry_Engine!BQ13)', '=IF(Telemetry_Engine!BQ13="","—",Telemetry_Engine!BT13)', '0"d";-0"d";"TODAY";@', PALETTE["cloud"], PALETTE["orange"]),
     ]
     for r, lbl, v1, v2, nf2, fg1, fg2 in task_snap:
         r_bg = PALETTE["shoewax"] if r % 2 == 0 else PALETTE["zebra_bg"]
@@ -1105,18 +1133,7 @@ def build_monthly_dashboard(ws):
         style_range(ws, f"L{r}:M{r}", bg=r_bg, fg=PALETTE["spanish"], sz=8, bold=True, align=Alignment(horizontal="left", vertical="center", indent=1), border=row_border(left_c=PALETTE["thunder"], bot_c=bot_c))
         style_range(ws, f"N{r}:O{r}", bg=r_bg, fg=fg1, sz=8.5, bold=True, align=Alignment(horizontal="center", vertical="center"), border=row_border(bot_c=bot_c), num_fmt=nf1, font_name=HUD_FONT)
         style_range(ws, f"P{r}:P{r}", bg=r_bg, fg=fg2, sz=8.5, bold=True, align=Alignment(horizontal="center", vertical="center"), border=row_border(right_c=PALETTE["thunder"], bot_c=bot_c), num_fmt=nf2, font_name=HUD_FONT)
-    for cur_idx, (cur_sym, fmt_int) in enumerate([
-        ("₹", '"₹"#,##0'), ("€", '"€"#,##0'), ("£", '"£"#,##0'),
-        ("¥", '"¥"#,##0'), ("A$", '"A$"#,##0'), ("C$", '"C$"#,##0'), ("CHF", '"CHF "#,##0'),
-    ]):
-        ws.conditional_formatting.add(
-            "N32:O32",
-            Rule(
-                type="expression",
-                formula=[f'INDIRECT("\'Bills & Finance\'!$N$4")="{cur_sym}"'],
-                dxf=DifferentialStyle(numFmt=NumberFormat(numFmtId=166 + cur_idx * 2, formatCode=fmt_int)),
-            ),
-        )
+    add_currency_cf(ws, int_ranges=("N32:O32",))
 
     # Bottom: 5 Monochrome Weekly Habit Lift Rings
     ws.row_dimensions[32].height = 18
@@ -1356,10 +1373,11 @@ def build_daily_tracker(ws):
             cell.fill = fill(chk_bg_idle); cell.font = font(8.5, PALETTE["cloud"], bold=True)
             cell.alignment = Alignment(horizontal="center", vertical="center"); cell.border = box_border(PALETTE["hairline"])
 
+        done_cnt = f'Telemetry_Engine!$M${85 + idx}'
         goal_num = f'Telemetry_Engine!$N${85 + idx}'
         c_pct = ws.cell(
             row=r, column=37,
-            value=f'=IF(C{r}="","—",IF({goal_num}>0,MIN(1,{count_checked(f"F{r}:AJ{r}")}/{goal_num}),IF(Telemetry_Engine!$B$4=0,0,{count_checked(f"F{r}:AJ{r}")}/Telemetry_Engine!$B$4)))',
+            value=f'=IF(C{r}="","—",IF({goal_num}>0,MIN(1,{done_cnt}/{goal_num}),IF(Telemetry_Engine!$B$4=0,0,{done_cnt}/Telemetry_Engine!$B$4)))',
         )
         c_pct.number_format = "0%"; c_pct.fill = fill(row_bg); c_pct.font = font(8.5, PALETTE["cloud"], bold=True, family=HUD_FONT)
         c_pct.alignment = Alignment(horizontal="center", vertical="center"); c_pct.border = row_border(left_c=PALETTE["thunder"], bot_c=bot_c)
@@ -2099,16 +2117,18 @@ def build_monthly_calendar(ws):
             d_abs = f"${l2}${r_date}"
             ws.conditional_formatting.add(
                 f"{l1}{r_date}:{l2}{r_l3}",
-                FormulaRule(formula=[f'MONTH({d_abs})<>MONTH(INDIRECT("\'Daily Habit Tracker\'!$W$4"))'], stopIfTrue=True, fill=fill(PALETTE["dim_bg"]), font=font(8, PALETTE["thunder"], family=HUD_FONT)),
-            )
-            ws.conditional_formatting.add(
-                f"{d_ref}:{d_ref}",
-                FormulaRule(formula=[f"{d_abs}=TODAY()"], stopIfTrue=True, fill=fill(PALETTE["orange"]), font=font(9, PALETTE["chaos"], bold=True, family=HUD_FONT)),
+                FormulaRule(formula=[f"MONTH({d_abs})<>MONTH($J$19)"], stopIfTrue=True, fill=fill(PALETTE["dim_bg"]), font=font(8, PALETTE["thunder"], family=HUD_FONT)),
             )
             ws.conditional_formatting.add(
                 f"{l1}{r_l1}:{l2}{r_l3}",
-                FormulaRule(formula=[f'AND(MONTH({d_abs})=MONTH(INDIRECT("\'Daily Habit Tracker\'!$W$4")),OR(${l1}${r_l1}<>"",${l1}${r_l2}<>"",${l1}${r_l3}<>""))'], fill=fill(PALETTE["choc"]), font=font(8, PALETTE["yellow"], bold=True)),
+                FormulaRule(formula=[f'AND(MONTH({d_abs})=MONTH($J$19),OR(${l1}${r_l1}<>"",${l1}${r_l2}<>"",${l1}${r_l3}<>""))'], fill=fill(PALETTE["choc"]), font=font(8, PALETTE["yellow"], bold=True)),
             )
+
+        date_cols_sqref = " ".join(f"{get_column_letter(4 + d * 2)}{r_date}" for d in range(7))
+        ws.conditional_formatting.add(
+            date_cols_sqref,
+            FormulaRule(formula=[f"D{r_date}=TODAY()"], stopIfTrue=True, fill=fill(PALETTE["orange"]), font=font(9, PALETTE["chaos"], bold=True, family=HUD_FONT)),
+        )
 
     add_tip(ws, "C11:P34", "Auto Monthly Calendar", "Auto-synced to Tasks [02], Events [03] & Bills [05]. Completed items clear automatically.")
     ws.row_dimensions[35].height = 4
@@ -2453,24 +2473,7 @@ def build_bills_finance(ws):
         bill_cat_bar.series[0].dPt = pts
     anchor_chart(ws, bill_cat_bar, 9, 33, 17, 44)
 
-    for cur_idx, (cur_sym, fmt_dec, fmt_int) in enumerate([
-        ("₹", '"₹"#,##0.00', '"₹"#,##0'),
-        ("€", '"€"#,##0.00', '"€"#,##0'),
-        ("£", '"£"#,##0.00', '"£"#,##0'),
-        ("¥", '"¥"#,##0',    '"¥"#,##0'),
-        ("A$", '"A$"#,##0.00', '"A$"#,##0'),
-        ("C$", '"C$"#,##0.00', '"C$"#,##0'),
-        ("CHF", '"CHF "#,##0.00', '"CHF "#,##0'),
-    ]):
-        for dec_rng in ["B7:I7", "L7:Q7", "I11:L30", "I31:L31", "E35:F41"]:
-            ws.conditional_formatting.add(
-                dec_rng,
-                Rule(type="expression", formula=[f'$N$4="{cur_sym}"'], dxf=DifferentialStyle(numFmt=NumberFormat(numFmtId=165 + cur_idx * 2, formatCode=fmt_dec))),
-            )
-        ws.conditional_formatting.add(
-            "G35:G41",
-            Rule(type="expression", formula=[f'$N$4="{cur_sym}"'], dxf=DifferentialStyle(numFmt=NumberFormat(numFmtId=166 + cur_idx * 2, formatCode=fmt_int))),
-        )
+    add_currency_cf(ws, dec_ranges=("B7:I7", "L7:Q7", "I11:L30", "I31:L31", "E35:F41"), int_ranges=("G35:G41",), same_sheet=True)
 
     add_footer_guide(ws, 46, 2, 17, "[GUIDE]  ADD UP TO 20 BILLS   •   DUE DATES SYNC TO [06] CALENDAR   •   PICK CURRENCY IN N4   •   TODAY = Ctrl+;")
 
@@ -2564,15 +2567,7 @@ def build_annual_dashboard(ws):
         "B10:J21",
         FormulaRule(formula=['MONTH(INDIRECT("\'Daily Habit Tracker\'!$W$4"))=(ROW()-9)'], fill=fill(PALETTE["choc"]), font=font(8.5, PALETTE["yellow"], bold=True, family=HUD_FONT)),
     )
-    for cur_idx, (cur_sym, fmt_int) in enumerate([
-        ("₹", '"₹"#,##0'), ("€", '"€"#,##0'), ("£", '"£"#,##0'),
-        ("¥", '"¥"#,##0'), ("A$", '"A$"#,##0'), ("C$", '"C$"#,##0'), ("CHF", '"CHF "#,##0'),
-    ]):
-        for bill_rng in ["L7:O7", "F10:F21", "J10:J21"]:
-            ws.conditional_formatting.add(
-                bill_rng,
-                Rule(type="expression", formula=[f'INDIRECT("\'Bills & Finance\'!$N$4")="{cur_sym}"'], dxf=DifferentialStyle(numFmt=NumberFormat(numFmtId=166 + cur_idx * 2, formatCode=fmt_int))),
-            )
+    add_currency_cf(ws, int_ranges=("L7:O7", "F10:F21", "J10:J21"))
 
     add_tip(ws, "G10:G21", "Archive Habit %", "Log past months' final habit completion % (e.g. 82%) once a month ends.")
     add_tip(ws, "H10:H21", "Archive Sleep Hrs", "Log past months' average sleep hours (e.g. 7.6) once a month ends.")
